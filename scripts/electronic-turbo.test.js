@@ -90,6 +90,10 @@ test("installed extension drives demo controls and the five supported games", { 
       || await context.waitForEvent("serviceworker", { predicate: isMembershipWorker, timeout: 5000 });
     const extensionOrigin = `chrome-extension://${new URL(worker.url()).host}`;
     const page = await context.newPage();
+    const mirror = "https://gameweb.rsgaming955.com/Web/SlotGame5?dir=GodsofWarThorVSSeth";
+    await context.route(mirror, route => route.fulfill({ contentType: "text/html", body: "<canvas id='GameCanvas'></canvas>" }));
+    await page.goto(mirror);
+    await page.waitForSelector("[data-overlay]", { state: "visible", timeout: 5000 });
     page.setDefaultTimeout(5000);
     await page.goto(`${extensionOrigin}/demo.html`);
     const animationRate = rate => page.waitForFunction(
