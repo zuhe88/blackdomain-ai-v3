@@ -111,7 +111,7 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
     button.textContent = `${rate}×`;
     button.value = String(rate);
     button.setAttribute("aria-pressed", String(rate === 1));
-    button.addEventListener("click", () => changeSpeed(rate));
+    button.addEventListener("click", () => { changeSpeed(rate); speed.remember?.(rate); });
     controls.append(button);
     return button;
   });
@@ -279,6 +279,7 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
   }
   return {
     setRoom,
+    changeSpeed,
     setState(message, enabled = false) {
       status.textContent = message;
       for (const button of rateButtons) button.disabled = !enabled;

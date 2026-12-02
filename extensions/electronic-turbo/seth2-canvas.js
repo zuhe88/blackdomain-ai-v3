@@ -148,6 +148,7 @@
           }
           forwarding = true;
           try {
+            if (isRsg && seconds > 0 && Number.isFinite(seconds)) root.setAttribute("data-blackdomain-seth2-applied", String(rate));
             return originals[index].call(this, Number.isFinite(seconds) ? seconds / rate : seconds, ...args);
           } finally {
             forwarding = false;
@@ -413,6 +414,7 @@
   }
 
   const rsgVisualMethods = [
+    ["score-tween-manager", "ScoreTweenManager", ["scrollingWin"]],
     ["power-of-thor-2-cascading-wait-spin-data-work", "PowerOfThor2CascadingWaitSpinDataWork", ["_playSymbolWin", "_playSymbolEliminate", "showReelScroll", "showReelExpect", "showSubTotalWin"]],
     ["power-of-thor-2-dropper-damping-anim", "PowerOfThor2DropperDampingAnim", ["doDampingAnim"]],
     ["god-of-wars-thor-vs-seth-show-result-line-game-view-work", "GodOfWarsThorVsSethShowResultLineGameViewWork", ["showAllWinLines", "showWinAnim"]],

@@ -33,8 +33,11 @@ for (const [domain, game, file, type, method] of [
     class RollingScore { play() { return new Tween().to(2); } }
     class FreeGameBoard { showWinBoard() {} hideWinBoard() {} }
     class AutoplayManager { isAutoPlaying = true; checkAutoStop() { return false; } stop() { this.isAutoPlaying = false; } }
+    class AnimTime { startAnim() {} }
+    class WinBoard { setData(data) { this._itemViewData = data; } }
     const events = [];
     const modules = {
+      "anim-time": { AnimTime }, "win-board": { WinBoard },
       [file]: { [type]: Visual }, "rolling-score": { RollingScore }, "freegame-board": { FreeGameBoard },
       "autoplay-manager": { AutoplayManager }, "auto-type": { AutoPlayStopType: { CURRENT_CREDIT: 6 } },
     };
@@ -51,8 +54,16 @@ for (const [domain, game, file, type, method] of [
       vm.runInContext(fs.readFileSync(path.join(extension, script), "utf8"), context);
     }
     assert.equal(root.getAttribute("data-blackdomain-seth2-ready"), "effects");
+    const reel = new AnimTime();
+    let distance = 0;
+    reel._loopingCallback = step => { distance += step; };
+    reel.startAnim();
+    reel.startAnim();
     for (const rate of [10, 20, 50, 1]) {
       attrs.set("data-blackdomain-seth2-rate", String(rate));
+      distance = 0;
+      reel._loopingCallback(2);
+      assert.equal(distance, 2 * rate);
       assert.equal(new Visual()[method](), 4 / rate);
       assert.equal(new RollingScore().play(), 2 / rate);
       const marquee = new RollingScore();
@@ -66,6 +77,10 @@ for (const [domain, game, file, type, method] of [
     assert.deepEqual(events.map(e => [e.type, e.detail.total]), [
       ["BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", 700], ["BLACKDOMAIN_TURBO_FREE_GAME_SUMMARY", 700],
     ]);
+    const prepared = new WinBoard();
+    prepared.setData({ score: "1,250.75" });
+    assert.equal(events.at(-1).type, "BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW");
+    assert.equal(events.at(-1).detail.total, 1250.75);
     const manager = new AutoplayManager();
     attrs.set("data-blackdomain-bankroll-settings", JSON.stringify({ floor: 100, ceiling: 300 }));
     assert.equal(manager.checkAutoStop({ credit: 120, bet: 20 }, 6), false);

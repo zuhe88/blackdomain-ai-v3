@@ -18,8 +18,36 @@
     }
     return true;
   }
+  function publishBoard(board, raw) {
+    const total = typeof raw === "string" && /^\d+(?:,\d{3})*(?:\.\d+)?$/.test(raw.trim())
+      ? Number(raw.replaceAll(",", "")) : raw;
+    if (!Number.isFinite(total) || total < 0 || pending.get(board)?.total === total) return;
+    pending.set(board, { id: pending.get(board)?.id || crypto.randomUUID(), total });
+    window.dispatchEvent(new CustomEvent("BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", { detail: { total, complete: true } }));
+  }
+  const reelCallbacks = new WeakSet();
   function connect() {
     const get = (file, name) => window.System?.get?.("chunks:///_virtual/" + file + ".ts")?.[name];
+    wrap(get("anim-time", "AnimTime"), "startAnim", function (start, args) {
+      const move = this._loopingCallback;
+      if (typeof move === "function" && !reelCallbacks.has(move)) {
+        const advance = function (...frame) {
+          const requested = Number(root.getAttribute("data-blackdomain-seth2-rate"));
+          const steps = [10, 20, 50].includes(requested) ? requested : 1;
+          for (let i = 1; i < steps; i++) move.apply(this, frame);
+          if (steps > 1) root.setAttribute("data-blackdomain-seth2-applied", String(steps));
+          return move.apply(this, frame);
+        };
+        this._loopingCallback = advance;
+        reelCallbacks.add(advance);
+      }
+      return start.apply(this, args);
+    });
+    wrap(get("win-board", "WinBoard"), "setData", function (setData, args) {
+      const result = setData.apply(this, args);
+      publishBoard(this, args[0]?.score);
+      return result;
+    });
     const boards = [
       ["freegame-board", "FreeGameBoard", "showWinBoard", "hideWinBoard"],
       ["win-board-view", "WinBoardView", "show", "hide"],
@@ -31,10 +59,7 @@
       wrap(board, showName, function (show, args) {
         const result = show.apply(this, args);
         const total = name === "FreeGameBoard" ? args[0]?.score : this._itemViewData?.score;
-        if (Number.isFinite(total) && total >= 0 && !pending.has(this)) {
-          pending.set(this, { id: crypto.randomUUID(), total });
-          window.dispatchEvent(new CustomEvent("BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", { detail: { total, complete: true } }));
-        }
+        publishBoard(this, total);
         return result;
       });
       wrap(board, hideName, function (hide, args) {

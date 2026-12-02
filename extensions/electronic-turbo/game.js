@@ -8,6 +8,14 @@
   const isRsg = root.hasAttribute("data-blackdomain-supported-rsg");
   if (!isRsg && !root.hasAttribute("data-blackdomain-supported-atg")) return;
   const speed = { set(value) { root.removeAttribute("data-blackdomain-seth2-applied"); root.setAttribute(seth2RateAttribute, String(value)); } };
+  let preferredRate = 1;
+  if (isRsg) speed.remember = value => {
+    preferredRate = value;
+    chrome.storage.local.set({ rsgPresentationRate: value }).catch(() => {});
+  };
+  const loadPreference = isRsg ? chrome.storage.local.get("rsgPresentationRate").then(settings => {
+    if ([1, 10, 20, 50].includes(settings.rsgPresentationRate)) preferredRate = settings.rsgPresentationRate;
+  }).catch(() => {}) : Promise.resolve();
   let authorized = false;
   const panel = globalThis.createTurboPanel(document.body, {
     speed,
@@ -54,7 +62,8 @@
         panel.setState("會員使用期限已到");
       }, Math.min(result.expiresAt - Date.now(), 2147483647));
     }
-    renderAvailability();
+    await loadPreference;
+    if (authorized) renderAvailability();
   }
 
   let presentationAvailable;
@@ -63,10 +72,13 @@
     const available = root.getAttribute(seth2ReadyAttribute);
     const applied = root.getAttribute("data-blackdomain-seth2-applied");
     if (available === presentationAvailable && applied === reportedRate) return;
+    const restoreRate = isRsg && available && !presentationAvailable;
     reportedRate = applied;
     presentationAvailable = available;
     const labels = { effects: "加速已就緒", reels: applied ? `加速已套用 ${applied}×` : "加速已就緒", scoreboard: "加速已就緒" };
+    if (isRsg && available === "effects" && applied) labels.effects = "動畫已套用 " + applied + "×";
     panel.setState(labels[available] || "加速準備中", Boolean(labels[available]));
+    if (restoreRate && preferredRate !== 1) panel.changeSpeed(preferredRate);
   }
 
   window.addEventListener("BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", event => {
