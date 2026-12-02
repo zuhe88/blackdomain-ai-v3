@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "黑域 AI 電子加速器",
-  "version": "0.7.15",
+  "version": "0.7.16",
   "description": "黑域 AI 電子動畫速度控制與免遊紀錄測試版",
   "host_permissions": [
     "https://blackdomain-ai-v3-production.up.railway.app/*"
@@ -20,12 +20,16 @@
     },
     {
       "matches": [
-        "https://play.godeebxp.com/egames/*/game/*"
+        "https://play.godeebxp.com/egames/*/game/*",
+        "https://gameweb.rsgaming977.com/Web/SlotGame5*",
+        "https://gameweb.rsgaming988.com/Web/SlotGame5*",
+        "https://gameweb.rsgaming999.com/Web/SlotGame5*"
       ],
       "run_at": "document_idle",
       "js": [
         "atg-scope.js",
         "bankroll.js",
+        "rsg.js",
         "seth2-canvas.js"
       ],
       "world": "MAIN",
@@ -33,7 +37,10 @@
     },
     {
       "matches": [
-        "https://play.godeebxp.com/egames/*/game/*"
+        "https://play.godeebxp.com/egames/*/game/*",
+        "https://gameweb.rsgaming977.com/Web/SlotGame5*",
+        "https://gameweb.rsgaming988.com/Web/SlotGame5*",
+        "https://gameweb.rsgaming999.com/Web/SlotGame5*"
       ],
       "js": [
         "atg-scope.js",

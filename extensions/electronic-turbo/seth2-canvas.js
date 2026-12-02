@@ -5,7 +5,8 @@
   const seth2ReadyAttribute = "data-blackdomain-seth2-ready";
 
   const root = document.documentElement;
-  if (!root.hasAttribute("data-blackdomain-supported-atg")) return;
+  const isRsg = root.hasAttribute("data-blackdomain-supported-rsg");
+  if (!isRsg && !root.hasAttribute("data-blackdomain-supported-atg")) return;
   const supportsFreeGameHistory = root.hasAttribute("data-blackdomain-seth2-game");
   const isBaphomet = root.hasAttribute("data-blackdomain-baphomet-game");
   const animationNames = new Set(["mg_idle", "fg_idle", "golden_idle", "mg_win", "fg_win", "golden_win"]);
@@ -102,7 +103,7 @@
 
   function withVisualTiming(owner, engine, run) {
     const rate = requestedRate();
-    if (rate === 1) return run();
+    if (rate === 1 || (isRsg && isAnnouncement(owner?.node))) return run();
     const alreadyActive = activeVisuals.has(owner);
     const previousOwner = visualOwner;
     visualOwner = owner;
@@ -110,7 +111,7 @@
     try {
       // Baphomet's tween manager already multiplies elapsed time. Only scale
       // scheduler delays inside its presentation methods.
-      return previousOwner || (!supportsFreeGameHistory && installTweenClock(engine)) ? run() : withTweenRate(engine, rate, run);
+      return previousOwner || (!isRsg && !supportsFreeGameHistory && installTweenClock(engine)) ? run() : withTweenRate(engine, rate, run);
     } finally {
       visualOwner = previousOwner;
       if (!alreadyActive) activeVisuals.delete(owner);
@@ -386,6 +387,14 @@
     return true;
   }
 
+  const announcementName = /marquee|ticker|announcement|broadcast|跑馬燈|跑马灯|跑馬|公告/i;
+  function isAnnouncement(node) {
+    for (let current = node; current; current = current.parent) {
+      if (announcementName.test(current.name || "")) return true;
+    }
+    return false;
+  }
+
   const watchedAnimationPrototypes = new WeakSet();
 
   function watchAnimationStarts(Component, methods) {
@@ -403,14 +412,38 @@
     watchedAnimationPrototypes.add(prototype);
   }
 
+  const rsgVisualMethods = [
+    ["power-of-thor-2-cascading-wait-spin-data-work", "PowerOfThor2CascadingWaitSpinDataWork", ["_playSymbolWin", "_playSymbolEliminate", "showReelScroll", "showReelExpect", "showSubTotalWin"]],
+    ["power-of-thor-2-dropper-damping-anim", "PowerOfThor2DropperDampingAnim", ["doDampingAnim"]],
+    ["god-of-wars-thor-vs-seth-show-result-line-game-view-work", "GodOfWarsThorVsSethShowResultLineGameViewWork", ["showAllWinLines", "showWinAnim"]],
+    ["cascading-win-control", "CascadingWinControl", ["multipleLabelPop", "collectSumUp", "cascadingUpdateScore", "cascadingUpdateScoreForFree", "cascadingUpdateScoreTo"]],
+    ["win-score-control", "WinScoreControl", ["playWinLine", "playWinScoreLabel", "playSymbolWin", "playSymbolAnim", "playSymbolEliminate"]],
+    ["rolling-win-score", "RollingWinScore", ["playInterpolation", "playToScore"]],
+    ["win-board-view", "WinBoardView", ["show", "onViewShow", "hide"]],
+    ["anim-time", "AnimTime", ["changeSpeed", "startAnim", "stopAnim", "shortStop"]],
+    ["rolling-score", "RollingScore", ["play"]],
+    ["old-vertical-drop-anim", "OldVerticalDropAnim", ["stop", "doNormalStopAnim"]],
+    ["multiple-megaway-drop-anim", "MultipleMegaWayDropAnim", ["moveAnim", "stop"]],
+    ["horizontal-drop-anim", "HorizontalDropAnim", ["moveAnim", "stop"]],
+    ["old-show-result-eliminate-drop-game-view-work", "OldShowResultEliminateDropGameViewWork", ["showAllWinLines", "wait", "showWinLinesInSeq", "scrollingWin"]],
+    ["bigwin-anim-player", "BigWinAnimPlayer", ["play", "playUpgrade", "playLevel"]],
+    ["freegame-board", "FreeGameBoard", ["showWinBoard", "showFreeTimesBoard", "showRetriggerTimesBoard"]],
+    ["power-of-thor-2-win-board", "PowerOfThor2WinBoard", ["show", "hide", "_showButton"]],
+    ["power-of-thor2-bigwin-anim", "PowerOfThor2BigWinAnim", ["play", "playEndAnimation"]],
+    ["god-of-wars-thor-vs-seth-win-board", "GodOfWarsThorVsSethWinBoard", ["onViewShow", "_onPopupInto", "hide"]],
+    ["god-of-wars-thor-vs-seth-win-point", "GodOfWarsThorVsSethWinPoint", ["play"]],
+    ["god-of-wars-thor-vs-seth-bigwin-anim", "GodOfWarsThorVsSethBigWinAnim", ["play", "playEndAnimation"]],
+  ];
+
   function collectCommonAnimations(scene, engine, Skeleton, rate, spines, clips) {
     let ready = false;
     if (Skeleton) {
       for (const spine of scene.getComponentsInChildren(Skeleton)) {
         if (!spine.isValid || !spine.enabledInHierarchy || !Number.isFinite(spine.timeScale)) continue;
         ready = true;
-        if (rate === 1 || spine.paused) continue;
+        if (rate === 1 || spine.paused || (isRsg && isAnnouncement(spine.node))) continue;
         const track = spine.getCurrent?.(0);
+        if (isRsg && announcementName.test(track?.animation?.name || spine.animation || "")) continue;
         if ((track?.animation || spine.animation) && (track?.loop ?? spine.loop) === false) spines.add(spine);
       }
     }
@@ -419,9 +452,9 @@
         if (!player.isValid || !player.enabledInHierarchy || typeof player.getState !== "function") continue;
         const animationClips = player.clips || [];
         if (animationClips.length) ready = true;
-        if (rate === 1) continue;
+        if (rate === 1 || (isRsg && isAnnouncement(player.node))) continue;
         for (const clip of animationClips) {
-          if (!clip?.name) continue;
+          if (!clip?.name || (isRsg && announcementName.test(clip.name))) continue;
           const state = player.getState(clip.name);
           if (state?.isPlaying && !state.isPaused && state.repeatCount === 1 && Number.isFinite(state.speed)) clips.add(state);
         }
@@ -457,11 +490,30 @@
     try {
       const loader = window.System;
       try {
-        observePreviewEvents(window.App?.dispatcher ?? loader?.get?.("chunks:///_virtual/Dispatcher.ts")?.Dispatcher?.instance ?? null);
+        if (!isRsg) observePreviewEvents(window.App?.dispatcher ?? loader?.get?.("chunks:///_virtual/Dispatcher.ts")?.Dispatcher?.instance ?? null);
       } catch { /* The dispatch module may load after the scene. */ }
       const engine = animationEngine(loader);
       const canvas = document.getElementById("GameCanvas") || engine?.game?.canvas;
       const scene = canvas && engine?.director?.getScene?.();
+      if (isRsg) {
+        if (scene) {
+          for (const [file, name, methods] of rsgVisualMethods) {
+            const component = loader?.get?.("chunks:///_virtual/" + file + ".ts")?.[name];
+            if (component && installEffectControls(component, engine, methods)) effectsReady = true;
+          }
+          const Skeleton = engine.sp?.Skeleton || window.sp?.Skeleton;
+          watchAnimationStarts(Skeleton, ["setAnimation"]);
+          watchAnimationStarts(engine.Animation, ["play", "crossFade"]);
+          effectsReady = collectCommonAnimations(scene, engine, Skeleton, rate, targets, clips) || effectsReady;
+        }
+        applyRates(controlledSpines, targets, "timeScale", rate);
+        applyRates(controlledClips, clips, "speed", rate);
+        if (effectsReady) root.setAttribute(seth2ReadyAttribute, "effects");
+        else root.removeAttribute(seth2ReadyAttribute);
+        if (scene) root.setAttribute("data-blackdomain-room", new URLSearchParams(location.search).get("dir"));
+        else root.removeAttribute("data-blackdomain-room");
+        return;
+      }
       const components = new Map();
       const component = name => {
         if (!components.has(name)) components.set(name, findComponent(loader, engine, name));

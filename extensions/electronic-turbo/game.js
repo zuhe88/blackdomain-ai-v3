@@ -5,7 +5,8 @@
   const seth2ReadyAttribute = "data-blackdomain-seth2-ready";
 
   const root = document.documentElement;
-  if (!root.hasAttribute("data-blackdomain-supported-atg")) return;
+  const isRsg = root.hasAttribute("data-blackdomain-supported-rsg");
+  if (!isRsg && !root.hasAttribute("data-blackdomain-supported-atg")) return;
   const speed = { set(value) { root.removeAttribute("data-blackdomain-seth2-applied"); root.setAttribute(seth2RateAttribute, String(value)); } };
   let authorized = false;
   const panel = globalThis.createTurboPanel(document.body, {

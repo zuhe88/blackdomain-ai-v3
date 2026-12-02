@@ -16,6 +16,64 @@ const gamePaths = {
 };
 const gameOrigin = "https://play.godeebxp.com";
 
+for (const [domain, game, file, type, method] of [
+  ["988", "PowerOfThor", "win-score-control", "WinScoreControl", "playSymbolEliminate"],
+  ["999", "PowerOfThor2", "power-of-thor-2-cascading-wait-spin-data-work", "PowerOfThor2CascadingWaitSpinDataWork", "_playSymbolEliminate"],
+  ["977", "GodsofWarThorVSSeth", "god-of-wars-thor-vs-seth-show-result-line-game-view-work", "GodOfWarsThorVsSethShowResultLineGameViewWork", "showWinAnim"],
+]) {
+  test(game + " visual timing, free-game board and bankroll", () => {
+    const vm = require("node:vm");
+    const attrs = new Map();
+    const root = {
+      hasAttribute: key => attrs.has(key), getAttribute: key => attrs.get(key) ?? null,
+      setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key),
+    };
+    class Tween { to(s) { return s; } by(s) { return s; } delay(s) { return s; } }
+    class Visual { [method]() { return new Tween().to(4); } }
+    class RollingScore { play() { return new Tween().to(2); } }
+    class FreeGameBoard { showWinBoard() {} hideWinBoard() {} }
+    class AutoplayManager { isAutoPlaying = true; checkAutoStop() { return false; } stop() { this.isAutoPlaying = false; } }
+    const events = [];
+    const modules = {
+      [file]: { [type]: Visual }, "rolling-score": { RollingScore }, "freegame-board": { FreeGameBoard },
+      "autoplay-manager": { AutoplayManager }, "auto-type": { AutoPlayStopType: { CURRENT_CREDIT: 6 } },
+    };
+    const engine = { Tween, director: { getScene: () => ({}) } };
+    const context = vm.createContext({
+      document: { documentElement: root, getElementById: () => ({}) },
+      location: new URL("https://gameweb.rsgaming" + domain + ".com/Web/SlotGame5?dir=" + game),
+      window: { System: { get: key => key === "cc" ? engine : modules[key.split("/").pop().replace(/\.ts$/, "")] },
+        dispatchEvent: event => events.push(event) },
+      URLSearchParams, crypto: require("node:crypto"), CustomEvent, setInterval() {}, addEventListener() {},
+      queueMicrotask() {}, MutationObserver: class { observe() {} },
+    });
+    for (const script of ["atg-scope.js", "rsg.js", "seth2-canvas.js"]) {
+      vm.runInContext(fs.readFileSync(path.join(extension, script), "utf8"), context);
+    }
+    assert.equal(root.getAttribute("data-blackdomain-seth2-ready"), "effects");
+    for (const rate of [10, 20, 50, 1]) {
+      attrs.set("data-blackdomain-seth2-rate", String(rate));
+      assert.equal(new Visual()[method](), 4 / rate);
+      assert.equal(new RollingScore().play(), 2 / rate);
+      const marquee = new RollingScore();
+      marquee.node = { parent: { name: "Marquee" } };
+      assert.equal(marquee.play(), 2);
+    }
+    const board = new FreeGameBoard();
+    board.showWinBoard({ score: 700 });
+    board.hideWinBoard();
+    board.hideWinBoard();
+    assert.deepEqual(events.map(e => [e.type, e.detail.total]), [
+      ["BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", 700], ["BLACKDOMAIN_TURBO_FREE_GAME_SUMMARY", 700],
+    ]);
+    const manager = new AutoplayManager();
+    attrs.set("data-blackdomain-bankroll-settings", JSON.stringify({ floor: 100, ceiling: 300 }));
+    assert.equal(manager.checkAutoStop({ credit: 120, bet: 20 }, 6), false);
+    assert.equal(manager.checkAutoStop({ credit: 115, bet: 20 }, 6), true);
+    assert.equal(manager.isAutoPlaying, false);
+  });
+}
+
 test("installed extension drives demo controls and the five supported games", { timeout: 60000 }, async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "blackdomain-turbo-"));
   let context;
