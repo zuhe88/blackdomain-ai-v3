@@ -223,10 +223,10 @@ function renderMultiTable(itemId) {
   async function refresh() {
     if (!screen.isConnected) return;
     try {
-      const response = await fetch(`/api/web/baccarat/multi?platform=${encodeURIComponent(itemId)}`, {
-        cache:"no-store", signal:AbortSignal.timeout(8000),
+      const { response, data } = await withSyncDeadline(8000, async signal => {
+        const response = await fetch(`/api/web/baccarat/multi?platform=${encodeURIComponent(itemId)}`, { cache:"no-store", signal });
+        return { response, data:await response.json() };
       });
-      const data = await response.json();
       if (!screen.isConnected) return;
       if (!response.ok) {
         grid.replaceChildren();
@@ -262,7 +262,7 @@ function renderMultiTable(itemId) {
       if (screen.isConnected) {
         grid.replaceChildren();
         lastResponse = "";
-        status.textContent = error.name === "TimeoutError" ? "桌況同步逾時，稍後重試" : error.message;
+        status.textContent = error.name === "AbortError" ? "桌況同步逾時，稍後重試" : error.message;
       }
     } finally {
       if (screen.isConnected) setTimeout(refresh, 3000);
@@ -284,8 +284,10 @@ async function refreshBaccaratConnections(screen) {
   const states = { healthy: "● 已連線", stale: "● 資料延遲", offline: "● 尚未連線" };
   let providers = [];
   try {
-    const response = await fetch("/api/connections", { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (response.ok) ({ providers } = await response.json());
+    providers = await withSyncDeadline(5000, async signal => {
+      const response = await fetch("/api/connections", { cache:"no-store", signal });
+      return response.ok ? (await response.json()).providers : [];
+    });
   } catch {
     // A failed request cannot determine the provider's connection state.
   }
@@ -585,22 +587,52 @@ document.addEventListener("click",event=>{const installHelp=event.target.closest
 document.addEventListener("submit",async event=>{if(event.target.matches(".baccarat-room-form")){event.preventDefault();const form=event.target;const input=form.elements.room;const room=input.value.trim().toUpperCase();const {pattern,example}=baccaratRoomFormat(form.dataset.platform,form.dataset.variant);if(!pattern.test(room)){toast("房號格式錯誤",`請輸入完整房號，例如 ${example}`);input.focus();return;}await send(room);return;}if(event.target.matches(".admin-direct-watch-form")){event.preventDefault();const form=event.target;const gameName=form.elements.gameName.value;const roomNumber=Number(form.elements.roomNumber.value);const limits={戰神賽特1:1300,戰神賽特2:4000,古神巴風特:1000,虎小妹:3000,赤三國:200};if(!Number.isInteger(roomNumber)||roomNumber<1||roomNumber>limits[gameName]){toast("房號格式錯誤",`請輸入 1～${limits[gameName]} 的整數`);form.elements.roomNumber.focus();return;}const action=event.submitter?.value||"watch";const buttons=form.querySelectorAll("button");buttons.forEach(button=>{button.disabled=true;});try{if(action==="search"){const query=new URLSearchParams({gameName,roomNumber:String(roomNumber)});const response=await fetch(`/api/web/admin/electronic-room?${query}`,{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error||`HTTP ${response.status}`);const target=document.querySelector("#adminRoomSearchResult");const records=Array.isArray(data.records)?data.records:[];if(target)target.innerHTML=`<div class="admin-room-search-heading"><b>${escapeHtml(gameName)} ${escapeHtml(roomNumber)} 房</b><span>共 ${escapeHtml(records.length)} 筆特色紀錄</span></div>${featureAuditMarkup(records)}`;toast("搜尋完成",records.length?`找到 ${records.length} 筆特色紀錄`:"目前沒有特色紀錄");}else{const response=await fetch("/api/web/admin/electronic-watch",{method:"POST",headers:{"content-type":"application/json","x-blackdomain-portal":"1"},body:JSON.stringify({gameName,roomNumber})});const data=await response.json();if(!response.ok)throw new Error(data.error||`HTTP ${response.status}`);toast("已開始指定偵測",`${gameName} ${roomNumber} 房`);await refreshAdminMonitor();}}catch(error){toast(action==="search"?"搜尋失敗":"無法開始偵測",error.message);}finally{buttons.forEach(button=>{button.disabled=false;});}return;}if(!event.target.matches(".baccarat-input-form"))return;event.preventDefault();const input=event.target.querySelector("input");const value=input.value.trim();if(!/^\d+$/.test(value)||Number(value)<=0){toast("輸入格式錯誤","請輸入大於 0 的正整數");input.focus();return;}setAnalysisFlowStep(2);send(value);input.value="";});
 addEventListener("popstate",()=>{if(adminMonitorTimer){clearInterval(adminMonitorTimer);adminMonitorTimer=null;}currentPath=normalizePath(location.pathname);activeOperation=null;routeRevision+=1;renderRoute();});
 document.addEventListener("visibilitychange",()=>{document.body.toggleAttribute("data-core-background",document.hidden);});
+async function withSyncDeadline(ms, request) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try { return await request(controller.signal); }
+  finally { clearTimeout(timer); }
+}
 let baccaratSyncInFlight=false;
-async function syncActiveBaccarat(){if(!authenticated||activeOperation?.categoryKey!=="baccarat"||baccaratSyncInFlight)return;baccaratSyncInFlight=true;try{await fetch("/api/web/sync",{method:"POST",headers:{"x-blackdomain-portal":"1"},cache:"no-store"});}catch(error){console.error("Baccarat synchronization failed",error);}finally{baccaratSyncInFlight=false;}}
+async function syncActiveBaccarat() {
+  const operation = activeOperation;
+  if (!authenticated || operation?.categoryKey !== "baccarat" || baccaratSyncInFlight) return;
+  baccaratSyncInFlight = true;
+  try {
+    const result = await withSyncDeadline(10000, async signal => {
+      const response = await fetch("/api/web/sync", { method:"POST", headers:{"x-blackdomain-portal":"1"}, cache:"no-store", signal });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    });
+    if (operation === activeOperation && result.advanced) void refreshRuntimeAccess();
+  } catch (error) {
+    if (operation === activeOperation) setConnection("connecting","重新同步中");
+    console.error("Baccarat synchronization failed",error);
+  } finally { baccaratSyncInFlight = false; }
+}
 setInterval(syncActiveBaccarat,15_000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncActiveBaccarat();});
+function resumeBaccaratSync() {
+  if (document.hidden || !authenticated || activeOperation?.categoryKey !== "baccarat") return;
+  void refreshRuntimeAccess();
+  void syncActiveBaccarat();
+}
+document.addEventListener("visibilitychange", resumeBaccaratSync);
+for (const name of ["pageshow", "focus", "online"]) window.addEventListener(name, resumeBaccaratSync);
 let accessRefreshInFlight=false;
 function recoverBaccaratResult(entries, operation, lastEventId){
   if(operation!==activeOperation||operation?.categoryKey!=="baccarat"||operation.lastBaccaratEventId!==lastEventId||!Array.isArray(entries))return;
-  const displayedRoom=document.querySelector(".baccarat-result-card .baccarat-room-identity h2")?.textContent;
+  const currentRoom=document.querySelector(".baccarat-result-card .baccarat-room-identity h2")?.textContent;
+  const waitingText=document.querySelector("#result")?.textContent || "";
+  const waitingRoom=/([A-Z0-9]+(?:-L)?)\s+(?:目前尚未收到新的即時桌況|尚未收到最新桌況)/i.exec(waitingText)?.[1];
+  const displayedRoom=currentRoom || (waitingRoom && operation.item?.command ? operation.item.command + " " + waitingRoom : null);
   if(!displayedRoom)return;
-  const entry=entries.findLast(candidate=>candidate.replayable===true
+  const entry=entries.slice().reverse().find(candidate=>candidate.replayable===true
     && Number(candidate.at)>=operation.startedAt
     && candidate.messages?.some(message=>Array.isArray(message.baccaratRoad)&&walk(message.contents).texts.includes(displayedRoom)));
   if(!entry||entry.id===lastEventId)return;
   if(renderResults(entry.messages,{enforceScope:true,automatic:true}))operation.lastBaccaratEventId=entry.id;
 }
-async function refreshRuntimeAccess(){if(!authenticated||accessRefreshInFlight)return;const operation=activeOperation;const lastEventId=operation?.lastBaccaratEventId;accessRefreshInFlight=true;try{const response=await fetch("/api/web/me",{cache:"no-store"});if(response.status===401){authenticated=false;renderLogin();return;}if(!response.ok){setConnection("connecting","權限確認中");return;}const value=await response.json();if(value.authenticated===false){authenticated=false;accessAllowed=false;clearPortalSession();renderLogin();return;}if(value.authenticated!==true||typeof value.accessAllowed!=="boolean")return;applyRuntimeAccess(value,{rerender:true});recoverBaccaratResult(value.messages,operation,lastEventId);}catch(error){console.error("Portal access refresh failed",error);}finally{accessRefreshInFlight=false;}}
+async function refreshRuntimeAccess(){if(!authenticated||accessRefreshInFlight)return;const operation=activeOperation;const lastEventId=operation?.lastBaccaratEventId;accessRefreshInFlight=true;try{const {response,value}=await withSyncDeadline(10000,async signal=>{const response=await fetch("/api/web/me",{cache:"no-store",signal});return {response,value:response.ok?await response.json():null};});if(response.status===401){authenticated=false;renderLogin();return;}if(!response.ok){setConnection("connecting","權限確認中");return;}if(value.authenticated===false){authenticated=false;accessAllowed=false;clearPortalSession();renderLogin();return;}if(value.authenticated!==true||typeof value.accessAllowed!=="boolean")return;applyRuntimeAccess(value,{rerender:true});recoverBaccaratResult(value.messages,operation,lastEventId);}catch(error){console.error("Portal access refresh failed",error);}finally{accessRefreshInFlight=false;}}
 setInterval(refreshRuntimeAccess,5_000);
 async function recoverElectronicRecommendation(){if(!authenticated||electronicRecoveryInFlight||activeOperation?.categoryKey!=="atg"||activeOperation?.mode!=="recommend"||!document.querySelector("#analysisStage"))return;if(Date.now()-Number(activeOperation.startedAt||0)<4_000)return;const operation=activeOperation;const revision=routeRevision;electronicRecoveryInFlight=true;try{const response=await fetch("/api/web/me",{cache:"no-store"});if(operation!==activeOperation||revision!==routeRevision||activeOperation.mode!=="recommend"||!document.querySelector("#analysisStage"))return;if(response.status===401){authenticated=false;renderLogin();return;}if(!response.ok)return;const value=await response.json();if(operation!==activeOperation||revision!==routeRevision||activeOperation.mode!=="recommend"||!document.querySelector("#analysisStage"))return;const entries=Array.isArray(value.messages)?value.messages:[];const latest=[...entries].reverse().find(entry=>Number(entry.at)>Number(activeOperation.startedAt||0)&&(entry.messages||[]).some(message=>["complete","stopped"].includes(electronicRecommendationState(message))&&messageBelongsToActiveOperation(message)))?.messages||[];if(latest.length)renderResults(latest,{enforceScope:true,automatic:true});}catch(error){console.error("Electronic recommendation recovery failed",error);}finally{electronicRecoveryInFlight=false;}}
 setInterval(recoverElectronicRecommendation,5_000);
