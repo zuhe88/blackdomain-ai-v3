@@ -2634,11 +2634,14 @@ async function main() {
   values = await sendAndTexts("綁定abc123", "pending-user");
   assertIncludes(values, "您已有綁定申請待審核", "Repeated inline request stays pending");
 
-  values = await sendAndTexts("開通 abc123 15 分鐘", "Uaf293ee976e5170d4e8672d2c12b3f76");
+  const notificationAdmin = "Uaf293ee976e5170d4e8672d2c12b3f76";
+  await sendAndTexts("僅用網站", notificationAdmin);
+  values = await sendAndTexts("開通 abc123 15 分鐘", notificationAdmin);
   assertIncludes(values, "15分鐘", "Minute VIP approval duration");
   assertIncludes(values, "到期時間", "Minute VIP approval expiry");
   assertIncludes(values, "已開通並通知會員", "Minute VIP approval result");
   const minuteVipPush = captured.pushes[captured.pushes.length - 1];
+  if (minuteVipPush.userId !== "pending-user") throw new Error("Approval must reach the bound LINE member");
   const minuteVipPushText = minuteVipPush.messages.flatMap((message) => collectText(message));
   assertIncludes(minuteVipPushText, "+15分鐘", "Minute VIP member notification");
   assertIncludes(minuteVipPushText, "剩餘時間", "Minute VIP remaining-time display");
@@ -2649,12 +2652,19 @@ async function main() {
   values = await sendAndTexts("延長VIP test3a 5分鐘", "Uaf293ee976e5170d4e8672d2c12b3f76");
   assertIncludes(values, "5分鐘", "Minute VIP extension duration");
   assertIncludes(values, "已延長並通知會員", "Minute VIP extension result");
+  const extensionPush = captured.pushes.at(-1);
+  if (extensionPush.userId !== "user-smoke") throw new Error("Extension must reach the bound LINE member");
+  assertIncludes(extensionPush.messages.flatMap((message) => collectText(message)), "+5分鐘", "LINE extension notification");
 
   values = await sendAndTexts("綁定", "new-user");
   assertIncludes(values, "請輸入", "Bind prompt");
   values = await sendAndTexts("new3a", "new-user");
   assertIncludes(values, "已收到您的3A帳號綁定申請", "Bind success");
-  if (!captured.pushes.length) throw new Error("Admin bind notification was not pushed");
+  if (!captured.pushes.some((push) => push.userId === notificationAdmin &&
+    push.messages.some((message) => message.altText === "新的綁定申請" && collectText(message).includes("new3a")))) {
+    throw new Error("New binding must reach the admin on LINE in website-only mode");
+  }
+  await sendAndTexts("開啟LINE預測", notificationAdmin);
 
   values = await sendAndTexts("綁定", "invalid-account-user");
   assertIncludes(values, "請輸入", "Invalid account bind prompt");

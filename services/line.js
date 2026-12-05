@@ -162,9 +162,9 @@ async function push(userId, messages) {
   }
 }
 
-async function pushLine(userId, messages) {
+async function pushLine(userId, messages, options) {
   try {
-    await pushLineStrict(userId, messages);
+    await pushLineStrict(userId, messages, options);
   } catch (err) {
     logError("E002", err);
   }
