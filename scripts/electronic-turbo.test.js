@@ -104,6 +104,9 @@ test("installed extension drives demo controls and the five supported games", { 
     const worker = context.serviceWorkers().find(isMembershipWorker)
       || await context.waitForEvent("serviceworker", { predicate: isMembershipWorker, timeout: 5000 });
     const extensionOrigin = `chrome-extension://${new URL(worker.url()).host}`;
+    await worker.evaluate(() => {
+      globalThis.fetch = async () => new Response(JSON.stringify({ authenticated: true, accessAllowed: true }));
+    });
     const page = await context.newPage();
     const mirror = "https://gameweb.rsgaming955.com/Web/SlotGame5?dir=GodsofWarThorVSSeth";
     await context.route(mirror, route => route.fulfill({ contentType: "text/html", body: "<canvas id='GameCanvas'></canvas>" }));
@@ -136,31 +139,7 @@ test("installed extension drives demo controls and the five supported games", { 
     assert.ok(text.includes("750") && text.includes("已結算"));
     assert.deepEqual(text.filter(line => /^\d+ 分$/.test(line)), ["750 分", "625 分", "500 分", "375 分", "250 分"]);
 
-    const simulationCDP = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#controls > div" });
-    const { node } = await session.send("DOM.describeNode", { nodeId: simulationCDP.nodeId, pierce: true, depth: 1 });
-    const { object } = await session.send("DOM.resolveNode", { backendNodeId: node.shadowRoots[0].backendNodeId });
-    async function inspectSimulation(expression) {
-      const { result } = await session.send("Runtime.callFunctionOn", {
-        objectId: object.objectId, functionDeclaration: "function() { return " + expression + "; }", returnByValue: true,
-      });
-      return result.value;
-    }
-    const switchSelector = 'this.querySelector("[role=switch]")';
-    assert.equal(await inspectSimulation(switchSelector + '.getAttribute("aria-label")'), "幸運光環");
-    assert.equal(await inspectSimulation('this.querySelector("#success strong").textContent'), "注入成功");
-    const clickSimulation = () => inspectSimulation(switchSelector + ".click()");
-    const successHidden = () => inspectSimulation('this.getElementById("success").hidden');
-    await clickSimulation();
-    await clickSimulation();
-    await delay(1750);
-    assert.equal(await successHidden(), true);
-    await clickSimulation();
-    const deadline = Date.now() + 4000;
-    while (await successHidden() && Date.now() < deadline) await delay(30);
-    assert.equal(await successHidden(), false);
-    assert.equal(await inspectSimulation('this.querySelector("#simulation [role=status]").textContent'), "光環已開啟");
-    await delay(1900);
-    assert.equal(await successHidden(), true);
+    assert.ok(!text.includes("幸運光環"));
 
     const portal = "https://blackdomain-ai-v3-production.up.railway.app/portal/";
     await context.route(portal, route => route.fulfill({ contentType: "text/html",
@@ -180,9 +159,6 @@ test("installed extension drives demo controls and the five supported games", { 
     await page.evaluate(() => { delete document.documentElement.dataset.turboInstalled; });
     assert.equal(await badgeText(), JSON.stringify("新版 " + version + " 可下載"));
 
-    await worker.evaluate(() => {
-      globalThis.fetch = async () => new Response(JSON.stringify({ authenticated: true, accessAllowed: true }));
-    });
     await page.goto(`${extensionOrigin}/popup.html`);
     await page.getByText("會員資格已確認").waitFor();
     await context.route(/^https:\/\/play\.godeebxp\.com\/egames\/[^/]+\/game\/$/, route => route.fulfill({
@@ -352,26 +328,7 @@ test("installed extension drives demo controls and the five supported games", { 
     }
     for (const [game, gamePath] of Object.entries(gamePaths)) {
       await testAcceleration(gamePath);
-      if (gamePath === gamePaths.baphomet) {
-        const elements = function* (node) {
-          yield node;
-          for (const child of [...(node.children || []), ...(node.shadowRoots || [])]) yield* elements(child);
-        };
-        const halo = async () => [...elements(await gameDocument())].find(node =>
-          node.nodeName === "BUTTON" && node.attributes.includes("幸運光環"));
-        assert.ok((await halo()).attributes.includes("disabled"));
-        await page.evaluate(() => { window.roomFixture.table = { roomId: "r5", number: 5 }; });
-        await page.waitForFunction(() => document.documentElement.dataset.blackdomainRoom === "r5");
-        const button = await halo();
-        assert.ok(!button.attributes.includes("disabled"));
-        await gameSession.send("DOM.focus", { backendNodeId: button.backendNodeId });
-        await page.keyboard.press("Enter");
-        assert.ok((await halo()).attributes.includes("true"));
-        await page.evaluate(() => { window.roomFixture.selecting = true; });
-        await page.waitForFunction(() => !document.documentElement.hasAttribute("data-blackdomain-room"));
-        const closed = await halo();
-        assert.ok(closed.attributes.includes("disabled") && closed.attributes.includes("false"));
-      }
+      assert.ok(!(await gameText()).includes("幸運光環"));
       const rejectedBatches = [
         [{ freeGameCount: 3 }, { freeGameCount: 2, totalWinnings: 47 }],
         [{ freeGameCount: 0, totalWinnings: 71 }],
