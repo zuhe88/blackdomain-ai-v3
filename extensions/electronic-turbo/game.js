@@ -69,8 +69,8 @@
     const restoreRate = isRsg && available && !presentationAvailable;
     reportedRate = applied;
     presentationAvailable = available;
-    const labels = { effects: "加速已就緒", reels: applied ? `加速已套用 ${applied}×` : "加速已就緒", scoreboard: "加速已就緒" };
-    if (isRsg && available === "effects" && applied) labels.effects = "動畫已套用 " + applied + "×";
+    const labels = { effects: "加速已就緒", reels: applied ? "加速已套用" : "加速已就緒", scoreboard: "加速已就緒" };
+    if (isRsg && available === "effects" && applied) labels.effects = "加速已套用";
     panel.setState(labels[available] || "加速準備中", Boolean(labels[available]));
     if (restoreRate && preferredRate !== 1) panel.changeSpeed(preferredRate);
   }

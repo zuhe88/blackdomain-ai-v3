@@ -118,7 +118,6 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
     speedSwitch.setAttribute("aria-checked", String(value === 50));
     shadow.getElementById("speed-label").textContent = value === 50 ? "開啟" : "關閉";
     speed?.set(value);
-    if (demo) status.textContent = `示範模式 · ${value}×`;
   }
 
   const toggle = shadow.getElementById("toggle");
