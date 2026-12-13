@@ -7,13 +7,11 @@
   const root = document.documentElement;
   const isRsg = root.hasAttribute("data-blackdomain-supported-rsg");
   if (!isRsg && !root.hasAttribute("data-blackdomain-supported-atg")) return;
-  const supportsFreeGameHistory = root.hasAttribute("data-blackdomain-seth2-game");
   const isBaphomet = root.hasAttribute("data-blackdomain-baphomet-game");
   const animationNames = new Set(["mg_idle", "fg_idle", "golden_idle", "mg_win", "fg_win", "golden_win"]);
   const controlledSpines = new Map();
   const controlledClips = new Map();
 
-  const checkedSymbolViews = new WeakSet();
   const reelMethods = ["showSymbolsOut", "showNormalSymbolsIn", "showTurboSymbolsIn", "moveTo"];
 
   function requestedRate() {
@@ -21,17 +19,21 @@
     return Number.isInteger(requested) && requested >= 1 && requested <= 50 ? requested : 1;
   }
 
-  function installReelControls(SymbolView, engine) {
-    const prototype = SymbolView?.prototype;
-    if (!prototype) return false;
-    if (checkedSymbolViews.has(prototype)) return true;
-    if (!reelMethods.every(name => {
-      const method = Object.getOwnPropertyDescriptor(prototype, name);
-      return method?.writable && typeof method.value === "function"
-        && /\.configModel\.reelConfig/.test(Function.prototype.toString.call(method.value));
-    })) return false;
-    if (!installEffectControls(SymbolView, engine, [...reelMethods, ...effectMethods.SymbolView])) return false;
-    checkedSymbolViews.add(prototype);
+  // These visual components advance reel positions or displayed amounts from frame delta.
+  const frameDrivenViews = new Set(["ReelView", "SymbolView", "RunScore", "RollingScore", "RollingWinScore", "ScoreTweenManager"]);
+  const frameMethods = new WeakSet();
+  function installVisualFrame(Component) {
+    const prototype = Component?.prototype;
+    const update = prototype && Object.getOwnPropertyDescriptor(prototype, "update");
+    if (!update?.writable || typeof update.value !== "function") return false;
+    if (!frameMethods.has(update.value)) {
+      const original = update.value;
+      prototype.update = function (dt, ...args) {
+        const rate = isAnnouncement(this.node) ? 1 : requestedRate();
+        return original.call(this, Number.isFinite(dt) ? dt * rate : dt, ...args);
+      };
+      frameMethods.add(prototype.update);
+    }
     return true;
   }
 
@@ -44,6 +46,7 @@
       "closeTimesLabel", "cloneLockAnime", "playTimesSymbolsFunction", "playTimesSymbolsUpgrade",
     ],
     SymbolView: [
+      ...reelMethods,
       "playOutAnimAndRemoveSymbols", "showSplitA_Anim", "showSplitSymbolAnime", "playSymbolsWin", "playScatterWin",
       "showSymbolsQuickIn", "showLockSymbols", "showCloneSymbols", "showCurrentViewFall", "showNewSymbolFall",
       "symbolsBezierByTimeTurbo", "symbolsBezierByTime", "startCloneTimeSymbol", "showTimesLock_Anim",
@@ -429,7 +432,7 @@
         if (rate === 1 || spine.paused || isAnnouncement(spine.node)) continue;
         const track = spine.getCurrent?.(0);
         if (announcementName.test(track?.animation?.name || spine.animation || "")) continue;
-        if ((track?.animation || spine.animation) && (track?.loop ?? spine.loop) === false) spines.add(spine);
+        if (track?.animation || spine.animation) spines.add(spine);
       }
     }
     if (engine.Animation) {
@@ -441,7 +444,7 @@
         for (const clip of animationClips) {
           if (!clip?.name || (announcementName.test(clip.name))) continue;
           const state = player.getState(clip.name);
-          if (state?.isPlaying && !state.isPaused && state.repeatCount === 1 && Number.isFinite(state.speed)) clips.add(state);
+          if (state?.isPlaying && !state.isPaused && Number.isFinite(state.speed)) clips.add(state);
         }
       }
     }
@@ -483,6 +486,7 @@
         if (scene) {
           for (const [file, name, methods] of rsgVisualMethods) {
             const component = loader?.get?.("chunks:///_virtual/" + file + ".ts")?.[name];
+            if (frameDrivenViews.has(name) && installVisualFrame(component)) effectsReady = true;
             if (component && installEffectControls(component, engine, methods)) effectsReady = true;
           }
           const Skeleton = engine.sp?.Skeleton || window.sp?.Skeleton;
@@ -503,13 +507,12 @@
       };
       const ReelView = scene && component("ReelView");
       const Skeleton = engine?.sp?.Skeleton || window.sp?.Skeleton;
-      if (scene && !supportsFreeGameHistory) {
+      if (scene) {
         const commonSkeleton = isBaphomet ? null : Skeleton;
         watchAnimationStarts(commonSkeleton, ["setAnimation"]);
         watchAnimationStarts(engine.Animation, ["play", "crossFade"]);
-        effectsReady = collectCommonAnimations(scene, engine, commonSkeleton, rate, targets, clips) || effectsReady;
+        effectsReady = collectCommonAnimations(scene, engine, commonSkeleton, rate, targets, clips);
       }
-      if (scene && !isBaphomet) reelsReady = installReelControls(component("SymbolView"), engine);
       if (scene) {
         connectFreeGameSummary(component("FreeGameAlertView"));
         try {
@@ -524,7 +527,11 @@
       }
       if (scene && engine.Tween) {
         for (const [name, methods] of Object.entries(effectMethods)) {
-          effectsReady = installEffectControls(component(name), engine, methods) || effectsReady;
+          const view = component(name);
+          const framed = frameDrivenViews.has(name) && installVisualFrame(view);
+          const hooked = installEffectControls(view, engine, methods);
+          if (name === "SymbolView" && view && reelMethods.some(method => typeof view.prototype[method] === "function")) reelsReady = hooked || framed;
+          effectsReady = hooked || framed || effectsReady;
         }
         if (rate !== 1 && Skeleton) {
           for (const [name, fields] of Object.entries(skeletonFields)) {

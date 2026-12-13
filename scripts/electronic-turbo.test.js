@@ -30,10 +30,10 @@ for (const [domain, game, file, type, method] of [
     };
     class Tween { to(s) { return s; } by(s) { return s; } delay(s) { return s; } }
     class Visual { [method]() { return new Tween().to(4); } }
-    class RollingScore { play() { return new Tween().to(2); } }
+    class RollingScore { update(dt) { return dt; } play() { return new Tween().to(2); } }
     class FreeGameBoard { showWinBoard() {} hideWinBoard() {} }
     class AutoplayManager { isAutoPlaying = true; checkAutoStop() { return false; } stop() { this.isAutoPlaying = false; } }
-    class AnimTime { startAnim() {} }
+    class AnimTime { startAnim(move) { if (move) this._loopingCallback = move; } }
     class WinBoard { setData(data) { this._itemViewData = data; } }
     const events = [];
     const modules = {
@@ -64,11 +64,18 @@ for (const [domain, game, file, type, method] of [
       distance = 0;
       reel._loopingCallback(2);
       assert.equal(distance, 2 * rate);
+      const late = new AnimTime();
+      let frames = 0;
+      late.startAnim(() => { if (++frames === 3) late._loopingCallback = null; });
+      late._loopingCallback();
+      assert.equal(frames, Math.min(3, rate));
       assert.equal(new Visual()[method](), 4 / rate);
       assert.equal(new RollingScore().play(), 2 / rate);
+      assert.equal(new RollingScore().update(0.02), 0.02 * rate);
       const marquee = new RollingScore();
       marquee.node = { parent: { name: "Marquee" } };
       assert.equal(marquee.play(), 2);
+      assert.equal(marquee.update(0.02), 0.02);
       const ticker = new AnimTime();
       ticker.node = marquee.node;
       let ticks = 0;
@@ -218,6 +225,12 @@ test("installed extension drives demo controls and the five supported games", { 
             by(seconds) { return seconds; }
             delay(seconds) { return seconds; }
           }
+          // A normal-spin build with no turbo method or configModel.reelConfig source signature.
+          class SymbolView {
+            showNormalSymbolsIn() { return new Tween().to(0.8); }
+            update(dt) { return dt; }
+          }
+          window.normalSpin = () => [new SymbolView().showNormalSymbolsIn(), new SymbolView().update(0.02)];
           class ReelView {
             playBounceTween() { return new Tween().to(1); }
           }
@@ -250,7 +263,7 @@ test("installed extension drives demo controls and the five supported games", { 
             get: name => name.endsWith("/PlatformModel.ts") ? { default: { getData: () => window.roomFixture } }
               : name.endsWith("/SlotTableViewBase.ts") ? { default: SlotTableViewBase }
               : name.endsWith("/ParseResponse.ts") ? { default: parser } : ({
-              js: {getClassByName: name => ({ FreeGameAlertView, RunScore, ReelView: isSeth2 ? ReelView : undefined })[name]},
+              js: {getClassByName: name => ({ FreeGameAlertView, RunScore, SymbolView, ReelView: isSeth2 ? ReelView : undefined })[name]},
               Tween,
               TweenSystem: { instance: { ActionManager: scoreManager } },
               Animation,
@@ -312,8 +325,9 @@ test("installed extension drives demo controls and the five supported games", { 
           && (specific || window.readTestClip() === 50), usesSeth2Hooks);
       }
       assert.equal(await page.evaluate(() => window.readTestTween()), usesSeth2Hooks ? 0.02 : 1);
-      assert.deepEqual(await page.evaluate(() => window.readLoopRates()), [1, 1]);
+      assert.deepEqual(await page.evaluate(() => window.readLoopRates()), [gamePath === gamePaths.baphomet ? 1 : 50, 50]);
       assert.equal(await page.evaluate(() => window.noticeRate()), 1);
+      assert.deepEqual(await page.evaluate(() => window.normalSpin()), [0.016, 1]);
       await chooseGameRate(1);
       await page.waitForFunction(() => window.readTestRate() === 1 && window.readTestClip() === 1);
       if (gamePath === gamePaths.baphomet) {
@@ -322,6 +336,7 @@ test("installed extension drives demo controls and the five supported games", { 
         assert.deepEqual(await page.evaluate(() => window.scoreTiming()), [1, 1]);
       }
       assert.equal(await page.evaluate(() => window.readTestTween()), 1);
+      assert.deepEqual(await page.evaluate(() => window.normalSpin()), [0.8, 0.02]);
       for (const rate of [50, 1]) {
         await chooseGameRate(rate);
         await page.waitForFunction(v => Number(document.documentElement.getAttribute("data-blackdomain-seth2-rate")) === v, rate);
@@ -509,6 +524,7 @@ test("Seth 2 adapter changes only approved win board animation and restores repl
     director: {
       getScene: () => ({
         getComponentsInChildren(type) {
+          if (type === Skeleton) return [];
           if (type === AnimView) return [{ menLevel2Animation: awakening }];
           if (type === WinningSymbol || type === TransitionView || type === FreeGameAlertView) return [];
           if (type === EffectsView) return [{ node: { getComponentsInChildren: () => [fireBall, excluded] } }];
