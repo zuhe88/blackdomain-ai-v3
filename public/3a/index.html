@@ -3,73 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071010">
-  <meta name="description" content="3A 大老爺・周賀 LINE 聯絡入口。">
-  <meta property="og:title" content="3A 大老爺｜周賀">
-  <meta property="og:description" content="加入官方 LINE，索取 AI 預測程式。">
+  <meta name="theme-color" content="#101821">
+  <meta name="description" content="3A、NS、大老爺平台，加入周賀官方LINE。">
+  <meta property="og:title" content="周賀｜3A・NS・大老爺">
+  <meta property="og:description" content="加入官方LINE">
   <meta property="og:type" content="website">
   <meta property="og:image" content="/3a/zhouhe-character.webp">
-  <title>3A 大老爺｜周賀 LINE</title>
-  <style>
-    * { box-sizing: border-box; }
-    :root { color-scheme: dark; font-family: system-ui, "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: #060e11; color: #f3fff8; }
-    .stage { position: relative; isolation: isolate; overflow: hidden; min-height: 100svh; display: grid; align-content: center; padding: 32px max(26px, calc((100% - 1170px) / 2)) 38px; background: radial-gradient(ellipse at 76% 44%, #168b63 0, #0b3533 26%, transparent 59%), linear-gradient(125deg, #091015, #081d22 78%, #0c3932); }
-    .stage::before { content: ""; position: absolute; z-index: -1; inset: 0; background: repeating-linear-gradient(120deg, transparent 0 86px, #4cf9b909 87px 90px); pointer-events: none; }
-    .mast { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-weight: 850; letter-spacing: .12em; }
-    .brand-logos { display: flex; gap: 12px; }
-    .brand-logos img { display: block; width: clamp(64px, 8vw, 96px); height: auto; border-radius: 16%; }
-    .brand-logos img:last-child { border-radius: 50%; }
-    .mast small { color: #9bd0be; font-size: 11px; }
-    .hero { display: grid; grid-template-columns: .95fr 1fr; align-items: center; min-height: 530px; }
-    .copy { position: relative; z-index: 1; }
-    .tag { margin: 0 0 9px; color: #77ffc5; font-size: clamp(15px, 2vw, 23px); font-weight: 800; letter-spacing: .22em; }
-    h1 { margin: 0; font-size: clamp(82px, 13vw, 166px); font-weight: 950; line-height: .99; letter-spacing: -.065em; text-shadow: 0 8px 38px #0009; }
-    .copy p:last-child { margin: 24px 0 0; color: #c4e6dc; font-size: clamp(16px, 2.2vw, 25px); font-weight: 650; }
-    figure { margin: 0; height: clamp(430px, 65vh, 625px); position: relative; display: grid; place-items: center; }
-    figure::before { content: ""; position: absolute; width: min(93%, 490px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #72ffc76a, #20dc8b30 60%, #45ffab18 61%, #26d59c55 64%, transparent 66%); box-shadow: 0 0 90px #31ff9b2b; }
-    figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 18px 22px #00140ec0) drop-shadow(0 0 12px #6affbe50); }
-    .line-entry { position: relative; display: flex; align-items: center; gap: 20px; min-height: 108px; padding: 19px 27px; border-radius: 24px; background: linear-gradient(108deg, #a4ff6c, #4effa1 55%, #39e4ae); color: #052b1a; text-decoration: none; box-shadow: 0 0 36px #31ff9470, 0 16px 44px #0007, inset 0 2px 0 #e6ffdbbb; transition: filter .18s, transform .18s; }
-    .line-entry:hover { filter: brightness(1.08); transform: translateY(-2px); }
-    .line-entry:focus-visible { outline: 3px solid white; outline-offset: 5px; }
-    .line-icon { flex: none; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 16px; background: #073823; color: #fff; font-size: 17px; font-weight: 950; }
-    .line-copy { display: grid; gap: 3px; }
-    .line-copy strong { font-size: clamp(24px, 4vw, 38px); font-weight: 950; line-height: 1.12; }
-    .line-copy small { font-size: 14px; font-weight: 750; }
-    .arrow { margin-left: auto; font-size: 42px; font-weight: 850; line-height: 1; }
-    @media (max-width: 680px) {
-      .stage { align-content: start; padding: max(21px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); background: radial-gradient(ellipse at 56% 47%, #176747, transparent 63%), #071419; }
-      .mast { font-size: 14px; }
-      .mast small { font-size: 9px; }
-      .hero { min-height: 0; grid-template-columns: 1fr; text-align: center; padding-top: 30px; }
-      h1 { font-size: clamp(72px, 19vw, 104px); }
-      .copy p:last-child { margin-top: 11px; }
-      figure { height: clamp(250px, 43svh, 400px); }
-      figure::before { width: min(83%, 310px); }
-
-      .line-entry { min-height: 90px; padding: 14px 16px; gap: 13px; border-radius: 18px; }
-      .line-icon { width: 46px; height: 46px; border-radius: 12px; font-size: 14px; }
-      .arrow { font-size: 32px; }
-    }
-    @media (prefers-reduced-motion: reduce) { .line-entry { transition: none; } }
-  </style>
+  <title>周賀｜3A・NS・大老爺</title>
+  <link rel="stylesheet" href="/3a/landing.css">
 </head>
 <body>
-  <main class="stage">
-    <div class="mast"><div class="brand-logos"><img src="/3a/3a-logo.png" alt="3A" width="512" height="512"><img src="/3a/dalaoye-logo.png" alt="大老爺" width="352" height="352"></div><small>ZHOU HE · LINE CONTACT</small></div>
-    <div class="hero">
+  <main>
+    <header class="platforms" aria-label="合作平台">
+      <figure><img src="/3a/3a-logo.png" alt="" width="64" height="64"><figcaption>3A</figcaption></figure>
+      <figure><img src="/3a/ns-logo.png" alt="" width="64" height="64"><figcaption>NS</figcaption></figure>
+      <figure><img src="/3a/dalaoye-logo.png" alt="" width="64" height="64"><figcaption>大老爺</figcaption></figure>
+    </header>
+    <section class="hero" aria-labelledby="name">
       <div class="copy">
         <p class="tag">最帥代理</p>
-        <h1>周賀</h1>
-        <p>最帥只是基本，服務到位才是本事。</p>
+        <h1 id="name">周賀</h1>
+        <p class="motto">最帥只是基本，服務到位才是本事。</p>
       </div>
-      <figure><img src="/3a/zhouhe-character.webp" alt="周賀人物形象" width="1023" height="1537" fetchpriority="high"></figure>
-    </div>
-    <a class="line-entry" href="https://line.me/ti/p/@893jrweh">
-      <span class="line-icon" aria-hidden="true">LINE</span>
-      <span class="line-copy"><strong>索取 AI 預測程式</strong><small>請加入官方 LINE 索取 · @893jrweh</small></span>
-      <span class="arrow" aria-hidden="true">↗</span>
-    </a>
+      <div class="portrait"><img src="/3a/zhouhe-character.webp" alt="周賀人物形象" width="1023" height="1537" fetchpriority="high"></div>
+    </section>
+    <footer><a href="https://line.me/ti/p/@893jrweh"><strong>加入官方LINE</strong><span aria-hidden="true">↗</span></a></footer>
   </main>
 </body>
 </html>
