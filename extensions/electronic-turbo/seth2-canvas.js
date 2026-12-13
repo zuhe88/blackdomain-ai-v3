@@ -103,15 +103,13 @@
 
   function withVisualTiming(owner, engine, run) {
     const rate = requestedRate();
-    if (rate === 1 || (isRsg && isAnnouncement(owner?.node))) return run();
+    if (rate === 1 || isAnnouncement(owner?.node)) return run();
     const alreadyActive = activeVisuals.has(owner);
     const previousOwner = visualOwner;
     visualOwner = owner;
     activeVisuals.add(owner);
     try {
-      // Baphomet's tween manager already multiplies elapsed time. Only scale
-      // scheduler delays inside its presentation methods.
-      return previousOwner || (!isRsg && !supportsFreeGameHistory && installTweenClock(engine)) ? run() : withTweenRate(engine, rate, run);
+      return previousOwner ? run() : withTweenRate(engine, rate, run);
     } finally {
       visualOwner = previousOwner;
       if (!alreadyActive) activeVisuals.delete(owner);
@@ -373,21 +371,6 @@
 
   // Keep Baphomet's skeletal events and reel callbacks on their native clocks.
   // Driving the tween manager also covers score tweens built outside known views.
-  const tweenManagers = new WeakSet();
-  function installTweenClock(engine) {
-    const system = engine.TweenSystem?.instance || engine.director?.getSystem?.("TWEEN");
-    const manager = system?.ActionManager || system?.actionMgr;
-    if (typeof manager?.update !== "function") return false;
-    if (!tweenManagers.has(manager)) {
-      const update = manager.update;
-      manager.update = function (dt, ...args) {
-        return update.call(this, Number.isFinite(dt) ? dt * requestedRate() : dt, ...args);
-      };
-      tweenManagers.add(manager);
-    }
-    return true;
-  }
-
   const announcementName = /marquee|ticker|announcement|broadcast|跑馬燈|跑马灯|跑馬|公告/i;
   function isAnnouncement(node) {
     for (let current = node; current; current = current.parent) {
@@ -443,9 +426,9 @@
       for (const spine of scene.getComponentsInChildren(Skeleton)) {
         if (!spine.isValid || !spine.enabledInHierarchy || !Number.isFinite(spine.timeScale)) continue;
         ready = true;
-        if (rate === 1 || spine.paused || (isRsg && isAnnouncement(spine.node))) continue;
+        if (rate === 1 || spine.paused || isAnnouncement(spine.node)) continue;
         const track = spine.getCurrent?.(0);
-        if (isRsg && announcementName.test(track?.animation?.name || spine.animation || "")) continue;
+        if (announcementName.test(track?.animation?.name || spine.animation || "")) continue;
         if ((track?.animation || spine.animation) && (track?.loop ?? spine.loop) === false) spines.add(spine);
       }
     }
@@ -454,9 +437,9 @@
         if (!player.isValid || !player.enabledInHierarchy || typeof player.getState !== "function") continue;
         const animationClips = player.clips || [];
         if (animationClips.length) ready = true;
-        if (rate === 1 || (isRsg && isAnnouncement(player.node))) continue;
+        if (rate === 1 || isAnnouncement(player.node)) continue;
         for (const clip of animationClips) {
-          if (!clip?.name || (isRsg && announcementName.test(clip.name))) continue;
+          if (!clip?.name || (announcementName.test(clip.name))) continue;
           const state = player.getState(clip.name);
           if (state?.isPlaying && !state.isPaused && state.repeatCount === 1 && Number.isFinite(state.speed)) clips.add(state);
         }
@@ -520,7 +503,6 @@
       };
       const ReelView = scene && component("ReelView");
       const Skeleton = engine?.sp?.Skeleton || window.sp?.Skeleton;
-      if (scene && !supportsFreeGameHistory) effectsReady = installTweenClock(engine);
       if (scene && !supportsFreeGameHistory) {
         const commonSkeleton = isBaphomet ? null : Skeleton;
         watchAnimationStarts(commonSkeleton, ["setAnimation"]);
@@ -555,7 +537,7 @@
                 : ["CurrentTimesView", "TransitionView", "FreeGameAlertView"].includes(name) ? view.node : null;
               const extraSpines = effectNode?.getComponentsInChildren?.(Skeleton) || [];
               for (const spine of [...fields.map(field => view[field]), ...extraSpines]) {
-                if (spine instanceof Skeleton && spine.isValid && spine.enabledInHierarchy
+                if (spine instanceof Skeleton && !isAnnouncement(spine.node) && spine.isValid && spine.enabledInHierarchy
                   && Number.isFinite(spine.timeScale)) targets.add(spine);
               }
             }
@@ -569,7 +551,7 @@
             for (const spine of view.node?.getComponentsInChildren?.(Skeleton) || []) {
               const animation = spine.getCurrent?.(0)?.animation?.name;
               if (spine.isValid && spine.enabledInHierarchy && Number.isFinite(spine.timeScale)
-                && /^fireball(?:_[a-z0-9]+)+$/i.test(animation || "")) targets.add(spine);
+                && !isAnnouncement(spine.node) && /^fireball(?:_[a-z0-9]+)+$/i.test(animation || "")) targets.add(spine);
             }
           }
         }
@@ -579,7 +561,7 @@
           const spine = view.spine;
           if (
             spine instanceof Skeleton && spine.isValid && spine.enabledInHierarchy
-            && spine.node.name === "spine" && spine.node.parent?.name === "winboard"
+            && !isAnnouncement(spine.node) && spine.node.name === "spine" && spine.node.parent?.name === "winboard"
             && animationNames.has(spine.getCurrent?.(0)?.animation?.name)
             && Number.isFinite(spine.timeScale)
           ) targets.add(spine);

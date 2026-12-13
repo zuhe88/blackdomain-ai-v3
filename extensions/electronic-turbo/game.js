@@ -14,7 +14,7 @@
     chrome.storage.local.set({ rsgPresentationRate: value }).catch(() => {});
   };
   const loadPreference = isRsg ? chrome.storage.local.get("rsgPresentationRate").then(settings => {
-    if ([1, 10, 20, 50].includes(settings.rsgPresentationRate)) preferredRate = settings.rsgPresentationRate;
+    if ([10, 20, 50].includes(settings.rsgPresentationRate)) preferredRate = 50;
   }).catch(() => {}) : Promise.resolve();
   let authorized = false;
   const panel = globalThis.createTurboPanel(document.body, {

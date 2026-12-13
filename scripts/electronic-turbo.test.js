@@ -59,7 +59,7 @@ for (const [domain, game, file, type, method] of [
     reel._loopingCallback = step => { distance += step; };
     reel.startAnim();
     reel.startAnim();
-    for (const rate of [10, 20, 50, 1]) {
+    for (const rate of [50, 1]) {
       attrs.set("data-blackdomain-seth2-rate", String(rate));
       distance = 0;
       reel._loopingCallback(2);
@@ -69,6 +69,13 @@ for (const [domain, game, file, type, method] of [
       const marquee = new RollingScore();
       marquee.node = { parent: { name: "Marquee" } };
       assert.equal(marquee.play(), 2);
+      const ticker = new AnimTime();
+      ticker.node = marquee.node;
+      let ticks = 0;
+      ticker._loopingCallback = () => ticks++;
+      ticker.startAnim();
+      ticker._loopingCallback();
+      assert.equal(ticks, 1);
     }
     const board = new FreeGameBoard();
     board.showWinBoard({ score: 700 });
@@ -119,12 +126,9 @@ test("installed extension drives demo controls and the five supported games", { 
     );
     await animationRate(1);
     await page.keyboard.press("Tab"); // collapse button
-    for (const rate of [1, 10, 20, 50]) {
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Enter");
-      await animationRate(rate);
-    }
-    for (let index = 0; index < 3; index += 1) await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab"); // speed switch
+    await page.keyboard.press("Enter");
+    await animationRate(50);
     await page.keyboard.press("Enter");
     await animationRate(1);
     for (let index = 0; index < 6; index += 1) await page.locator("#record").click();
@@ -179,6 +183,9 @@ test("installed extension drives demo controls and the five supported games", { 
           }
           const spine = new Skeleton();
           const loopingSpine = new Skeleton(true);
+          const notice = new Skeleton();
+          notice.node = { name: "text", parent: { name: "Marquee" } };
+          window.noticeRate = () => notice.timeScale;
           const oneShot = {isPlaying: true, isPaused: false, repeatCount: 1, speed: 1};
           const loopingClip = {isPlaying: true, isPaused: false, repeatCount: Infinity, speed: 1};
           class Animation {
@@ -250,7 +257,7 @@ test("installed extension drives demo controls and the five supported games", { 
               sp: {Skeleton},
               director: {getScene: () => ({getComponentsInChildren(type) {
                 if (type === SlotTableViewBase) return [{ enabledInHierarchy: window.roomFixture.selecting }];
-                if (type === Skeleton) return [spine, loopingSpine];
+                if (type === Skeleton) return [spine, loopingSpine, notice];
                 if (type === Animation) return [animation];
                 if (type === ReelView) return [{spine}];
                 return [];
@@ -266,12 +273,12 @@ test("installed extension drives demo controls and the five supported games", { 
       const { root: gameRoot } = await gameSession.send("DOM.getDocument", { depth: -1, pierce: true });
       return gameRoot;
     }
-    function findRateButton(node, rate) {
+    function findSpeedSwitch(node) {
       const attributes = node.attributes || [];
-      if (node.nodeName === "BUTTON" && attributes[attributes.indexOf("value") + 1] === String(rate)
+      if (node.nodeName === "BUTTON" && attributes.includes("switch") && attributes.includes("加速")
         && !attributes.includes("disabled")) return node;
       for (const child of [...(node.children || []), ...(node.shadowRoots || [])]) {
-        const match = findRateButton(child, rate);
+        const match = findSpeedSwitch(child);
         if (match) return match;
       }
       return undefined;
@@ -279,8 +286,9 @@ test("installed extension drives demo controls and the five supported games", { 
     async function chooseGameRate(rate) {
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline) {
-        const button = findRateButton(await gameDocument(), rate);
+        const button = findSpeedSwitch(await gameDocument());
         if (button) {
+          if (button.attributes[button.attributes.indexOf("aria-checked") + 1] === String(rate === 50)) return;
           await gameSession.send("DOM.focus", { backendNodeId: button.backendNodeId });
           await page.keyboard.press("Enter");
           return;
@@ -298,27 +306,28 @@ test("installed extension drives demo controls and the five supported games", { 
       if (gamePath === gamePaths.baphomet) {
         await page.waitForFunction(() => document.documentElement.getAttribute("data-blackdomain-seth2-rate") === "50");
         await page.waitForFunction(() => window.readTestClip() === 50);
-        assert.deepEqual(await page.evaluate(() => [window.readTestRate(), window.advanceScore(0.02), window.scoreTiming()]), [1, 1, [1, 0.02]]);
+        assert.deepEqual(await page.evaluate(() => [window.readTestRate(), window.advanceScore(0.02), window.scoreTiming()]), [1, 0.02, [0.02, 0.02]]);
       } else {
         await page.waitForFunction(specific => window.readTestRate() === 50
           && (specific || window.readTestClip() === 50), usesSeth2Hooks);
       }
       assert.equal(await page.evaluate(() => window.readTestTween()), usesSeth2Hooks ? 0.02 : 1);
       assert.deepEqual(await page.evaluate(() => window.readLoopRates()), [1, 1]);
+      assert.equal(await page.evaluate(() => window.noticeRate()), 1);
       await chooseGameRate(1);
       await page.waitForFunction(() => window.readTestRate() === 1 && window.readTestClip() === 1);
       if (gamePath === gamePaths.baphomet) {
         await page.waitForFunction(() => document.documentElement.getAttribute("data-blackdomain-seth2-rate") === "1");
-        assert.equal(await page.evaluate(() => window.advanceScore(0.02)), 1.02);
+        assert.equal(await page.evaluate(() => window.advanceScore(0.02)), 0.04);
         assert.deepEqual(await page.evaluate(() => window.scoreTiming()), [1, 1]);
       }
       assert.equal(await page.evaluate(() => window.readTestTween()), 1);
-      for (const rate of [10, 20, 50, 1]) {
+      for (const rate of [50, 1]) {
         await chooseGameRate(rate);
         await page.waitForFunction(v => Number(document.documentElement.getAttribute("data-blackdomain-seth2-rate")) === v, rate);
         const [duration, delay] = await page.evaluate(() => window.scoreTiming());
         assert.equal(delay, 1 / rate);
-        assert.equal(duration, usesSeth2Hooks ? 1 / rate : 1);
+        assert.equal(duration, 1 / rate);
       }
     }
     async function gameText() {

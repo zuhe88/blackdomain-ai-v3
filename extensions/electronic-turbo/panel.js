@@ -30,15 +30,7 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
       button { color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: #121f33; cursor: pointer; }
       #toggle { padding: 3px 8px; color: var(--muted); font-size: 12px; }
       #status { margin: 7px 0 10px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-      .controls[hidden] { display: none; }
-      .controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-      .controls button { min-height: 34px; padding: 3px 1px; font-weight: 700; font-variant-numeric: tabular-nums; }
-      .controls button[aria-pressed="true"] {
-        background: linear-gradient(145deg, #22516c, #183149);
-        border-color: #6ecce8;
-        color: #e3faff;
-        box-shadow: inset 0 1px #aeedff47;
-      }
+      #speed-control[hidden] { display: none; }
       button:hover:not(:disabled), summary:hover { color: var(--accent); }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       :disabled { cursor: default; opacity: .55; }
@@ -74,7 +66,7 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
       <header><strong>黑域 AI · 電子加速器</strong><button type="button" id="toggle" aria-expanded="true" aria-controls="body">收合</button></header>
       <div id="body">
         <p id="status" role="status"></p>
-        <div class="controls" role="group" aria-label="加速倍率"></div>
+        <div class="feature feature-head" id="speed-control"><strong>加速</strong><button class="feature-switch" id="speed" type="button" role="switch" aria-label="加速" aria-checked="false"><span class="switch-track" aria-hidden="true"></span><span id="speed-label">關閉</span></button></div>
         <div id="spoiler-content">
           <div id="latest" hidden role="status">
             <div class="result-caption"><span id="result-label">免遊總贏分</span><span id="result-state"></span></div>
@@ -87,20 +79,15 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
   const status = shadow.getElementById("status");
   const latest = shadow.getElementById("latest");
   const list = shadow.getElementById("history");
-  const controls = shadow.querySelector(".controls");
+  const speedSwitch = shadow.getElementById("speed");
   if (!speed) {
-    controls.hidden = true;
+    shadow.getElementById("speed-control").hidden = true;
     shadow.getElementById("spoiler-content").hidden = true;
   }
-  const rateButtons = (speed ? [1, 10, 20, 50] : []).map(rate => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `${rate}×`;
-    button.value = String(rate);
-    button.setAttribute("aria-pressed", String(rate === 1));
-    button.addEventListener("click", () => { changeSpeed(rate); speed.remember?.(rate); });
-    controls.append(button);
-    return button;
+  speedSwitch.addEventListener("click", () => {
+    const rate = speedSwitch.getAttribute("aria-checked") === "true" ? 1 : 50;
+    changeSpeed(rate);
+    speed.remember?.(rate);
   });
 
   const history = [];
@@ -128,7 +115,8 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
   }
 
   function changeSpeed(value) {
-    for (const button of rateButtons) button.setAttribute("aria-pressed", String(Number(button.value) === value));
+    speedSwitch.setAttribute("aria-checked", String(value === 50));
+    shadow.getElementById("speed-label").textContent = value === 50 ? "開啟" : "關閉";
     speed?.set(value);
     if (demo) status.textContent = `示範模式 · ${value}×`;
   }
@@ -226,7 +214,7 @@ globalThis.createTurboPanel = function createTurboPanel(container, { demo = fals
     changeSpeed,
     setState(message, enabled = false) {
       status.textContent = message;
-      for (const button of rateButtons) button.disabled = !enabled;
+      speedSwitch.disabled = !enabled;
       if (!enabled) changeSpeed(1);
     },
     clearHistory() {
