@@ -26,6 +26,16 @@
     window.dispatchEvent(new CustomEvent("BLACKDOMAIN_TURBO_FREE_GAME_PREVIEW", { detail: { total, complete: true } }));
   }
   const reelCallbacks = new WeakSet();
+  // Share the catch-up budget across reels until the browser can paint again.
+  let deadline;
+  function frameDeadline() {
+    if (typeof requestAnimationFrame !== "function") return Infinity;
+    if (deadline === undefined) {
+      deadline = performance.now() + 3;
+      requestAnimationFrame(() => { deadline = undefined; });
+    }
+    return deadline;
+  }
   function connectMovement(owner) {
     const move = owner._loopingCallback;
     if (typeof move === "function" && !reelCallbacks.has(move)) {
@@ -33,8 +43,12 @@
         const requested = Number(root.getAttribute("data-blackdomain-seth2-rate"));
         const steps = requested === 50 ? 50 : 1;
         let result;
-        for (let i = 0; i < steps && owner._loopingCallback === advance; i++) result = move.apply(this, frame);
-        if (steps > 1) root.setAttribute("data-blackdomain-seth2-applied", String(steps));
+        const limit = steps > 1 ? frameDeadline() : Infinity;
+        for (let i = 0; i < steps && owner._loopingCallback === advance; i++) {
+          if (i && limit !== Infinity && performance.now() >= limit) break;
+          result = move.apply(this, frame);
+        }
+        if (steps > 1 && root.getAttribute("data-blackdomain-seth2-applied") !== String(steps)) root.setAttribute("data-blackdomain-seth2-applied", String(steps));
         return result;
       };
       owner._loopingCallback = advance;

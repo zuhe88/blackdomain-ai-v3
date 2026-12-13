@@ -35,6 +35,8 @@ for (const [domain, game, file, type, method] of [
     class AutoplayManager { isAutoPlaying = true; checkAutoStop() { return false; } stop() { this.isAutoPlaying = false; } }
     class AnimTime { startAnim(move) { if (move) this._loopingCallback = move; } }
     class WinBoard { setData(data) { this._itemViewData = data; } }
+    let now = 0;
+    let nextFrame;
     const events = [];
     const modules = {
       "anim-time": { AnimTime }, "win-board": { WinBoard },
@@ -47,6 +49,7 @@ for (const [domain, game, file, type, method] of [
       location: new URL("https://gameweb.rsgaming" + domain + ".com/Web/SlotGame5?dir=" + game),
       window: { System: { get: key => key === "cc" ? engine : modules[key.split("/").pop().replace(/\.ts$/, "")] },
         dispatchEvent: event => events.push(event) },
+      performance: { now: () => now }, requestAnimationFrame: callback => { nextFrame = callback; },
       URLSearchParams, crypto: require("node:crypto"), CustomEvent, setInterval() {}, addEventListener() {},
       queueMicrotask() {}, MutationObserver: class { observe() {} },
     });
@@ -84,6 +87,18 @@ for (const [domain, game, file, type, method] of [
       ticker._loopingCallback();
       assert.equal(ticks, 1);
     }
+    attrs.set("data-blackdomain-seth2-rate", "50");
+    nextFrame();
+    const busy = new AnimTime();
+    let calls = 0;
+    busy.startAnim(() => { now++; calls++; });
+    busy._loopingCallback();
+    assert.equal(calls, 3);
+    busy._loopingCallback();
+    assert.equal(calls, 4);
+    nextFrame();
+    busy._loopingCallback();
+    assert.equal(calls, 7);
     const board = new FreeGameBoard();
     board.showWinBoard({ score: 700 });
     board.hideWinBoard();
@@ -198,10 +213,18 @@ test("installed extension drives demo controls and the five supported games", { 
           class Animation {
             isValid = true;
             enabledInHierarchy = true;
+            play(name) { return name; }
             clips = [{name: "wipe"}, {name: "idle"}];
             getState(name) { return name === "wipe" ? oneShot : loopingClip; }
           }
           const animation = new Animation();
+          window.startFreshClip = nodeName => {
+            const player = new Animation();
+            const state = { speed: 1 };
+            player.node = { name: nodeName };
+            player.getState = () => state;
+            return [player.play("wipe"), state.speed];
+          };
           const observers = new Map();
           window.App = { dispatcher: {
             on(name, callback) { observers.set(name, callback); },
@@ -326,6 +349,8 @@ test("installed extension drives demo controls and the five supported games", { 
       }
       assert.equal(await page.evaluate(() => window.readTestTween()), usesSeth2Hooks ? 0.02 : 1);
       assert.deepEqual(await page.evaluate(() => window.readLoopRates()), [gamePath === gamePaths.baphomet ? 1 : 50, 50]);
+      assert.deepEqual(await page.evaluate(() => window.startFreshClip("Reel")), ["wipe", 50]);
+      assert.deepEqual(await page.evaluate(() => window.startFreshClip("Marquee")), ["wipe", 1]);
       assert.equal(await page.evaluate(() => window.noticeRate()), 1);
       assert.deepEqual(await page.evaluate(() => window.normalSpin()), [0.016, 1]);
       await chooseGameRate(1);
@@ -585,8 +610,7 @@ test("Seth 2 adapter changes only approved win board animation and restores repl
   assert.equal(turboIn.options.onStart(), 0.01);
   assert.equal(turboIn.options.onComplete(), 0.004);
   assert.equal(symbolView.moveTo().options.onComplete(), 0.02);
-  assert.equal(queuedScans.length, 1);
-  queuedScans.shift()();
+  assert.equal(queuedScans.length, 0);
   assert.equal(symbolView.configModel, config);
   assert.throws(() => symbolView.showSymbolsOut(() => { throw new Error("cancelled"); }), /cancelled/);
   assert.equal(symbolView.configModel, config);

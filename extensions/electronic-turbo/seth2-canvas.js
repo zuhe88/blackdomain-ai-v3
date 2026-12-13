@@ -93,17 +93,6 @@
   const activeVisuals = new WeakSet();
   const schedulerWrappers = new WeakSet();
   let visualOwner;
-  let syncQueued = false;
-
-  function queueSync() {
-    if (syncQueued) return;
-    syncQueued = true;
-    queueMicrotask(() => {
-      syncQueued = false;
-      sync();
-    });
-  }
-
   function withVisualTiming(owner, engine, run) {
     const rate = requestedRate();
     if (rate === 1 || isAnnouncement(owner?.node)) return run();
@@ -116,7 +105,6 @@
     } finally {
       visualOwner = previousOwner;
       if (!alreadyActive) activeVisuals.delete(owner);
-      queueSync();
     }
   }
 
@@ -392,7 +380,17 @@
       if (!method?.writable || typeof method.value !== "function") continue;
       prototype[name] = function (...args) {
         const result = method.value.apply(this, args);
-        if (requestedRate() !== 1) queueSync();
+        const rate = requestedRate();
+        if (rate !== 1) {
+          if (name === "setAnimation") {
+            const active = !this.paused && !isAnnouncement(this.node) && !announcementName.test(args[1] || "");
+            setTargetRate(controlledSpines, this, "timeScale", active ? rate : 1);
+          } else if (!isAnnouncement(this.node)) {
+            const clip = args[0] || this.defaultClip?.name;
+            const state = clip && this.getState?.(clip);
+            if (state) setTargetRate(controlledClips, state, "speed", announcementName.test(clip) ? 1 : rate);
+          }
+        }
         return result;
       };
     }
@@ -458,12 +456,18 @@
       controlled.delete(target);
     }
     if (rate === 1) return;
-    for (const target of targets) {
-      const previous = controlled.get(target);
-      const current = target[property];
-      const original = previous?.applied === current ? previous.original : current;
-      const applied = original * rate;
-      if (current !== applied) target[property] = applied;
+    for (const target of targets) setTargetRate(controlled, target, property, rate);
+  }
+
+  function setTargetRate(controlled, target, property, rate) {
+    const current = target[property];
+    if (!Number.isFinite(current)) return;
+    const previous = controlled.get(target);
+    const original = previous?.applied === current ? previous.original : current;
+    const applied = original * rate;
+    if (current !== applied) target[property] = applied;
+    if (rate === 1) controlled.delete(target);
+    else if (!previous || previous.original !== original || previous.applied !== applied) {
       controlled.set(target, { original, applied });
     }
   }
@@ -591,6 +595,6 @@
     root.removeAttribute(seth2RateAttribute);
     sync();
   });
-  setInterval(sync, 250);
+  setInterval(sync, 1000);
   sync();
 })();
