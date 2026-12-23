@@ -166,6 +166,7 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
     "../config/admin": { isAdminLineUserId: id => id === "admin" },
   });
   routes.registerWebPortalRoutes(app);
+  load("routes/health.js", { path, express }).registerHealthRoutes(app);
   app.use((error, req, res, next) => res.status(error.status || 500).json({ error: error.message }));
   const server = await new Promise(resolve => { const instance = app.listen(0, "127.0.0.1", () => resolve(instance)); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -194,6 +195,13 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
       await page.screenshot({ path: path.join(process.env.WEB_MEMBER_CAPTURE_DIR, "web-member-admin.png"), fullPage: true });
     }
     await context.clearCookies();
+    const loginEntry = await fetch(base + "/portal/login", { redirect: "manual" });
+    assert.equal(loginEntry.headers.get("location"), "/portal/member-login");
+    const signedInEntry = await fetch(base + "/portal/login", { redirect: "manual", headers: { cookie: "blackdomain_web=admin-token" } });
+    assert.equal(signedInEntry.headers.get("location"), "/portal/");
+    const adminConfirmation = await fetch(base + "/portal/login?code=admin", { redirect: "manual" });
+    assert.equal(adminConfirmation.status, 200);
+    assert.ok((await adminConfirmation.text()).includes('method="post" action="/portal/login?code=admin"'));
     const oldLine = code => fetch(base + "/portal/login?code=" + code, { method: "POST", redirect: "manual" });
     const retiredLine = await oldLine("member");
     assert.equal(retiredLine.headers.get("location"), "/portal/member-login");
@@ -207,7 +215,11 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
     assert.equal(oldCode.status, 410);
     for (const width of [375, 430, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(base + "/portal/member-login");
+      await page.goto(base + "/");
+      const entryLinks = page.getByRole("link", { name: "會員登入", exact: true });
+      assert.equal(await entryLinks.count(), 3);
+      await entryLinks.first().click();
+      await page.waitForURL(base + "/portal/member-login");
       assert.equal(await page.getByLabel("網站會員帳號", { exact: true }).count(), 1);
       assert.equal(await page.locator("img").evaluate(img => img.complete && img.naturalWidth > 0), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

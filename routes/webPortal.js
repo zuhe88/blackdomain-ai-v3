@@ -187,6 +187,10 @@ function registerWebPortalRoutes(app) {
   app.get("/portal/login", (req, res) => {
     res.setHeader("cache-control", "no-store");
     res.setHeader("x-robots-tag", "noindex, nofollow, noarchive");
+    if (!req.query.code) {
+      const signedIn = user(req, { allowQuerySession: false });
+      return res.redirect(302, signedIn ? "/portal/" : "/portal/member-login");
+    }
     return res.type("html").send(loginPage(req.query.code));
   });
   app.post("/portal/login", async (req, res, next) => {
