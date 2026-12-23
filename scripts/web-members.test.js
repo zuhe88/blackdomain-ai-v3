@@ -57,6 +57,44 @@ test("standalone account: admin guard, password hashing, eligibility, reset revo
   state.error = { message: "offline" };
   await assert.rejects(service.access(login.userId), error => error.status === 503);
 });
+test("private LINE admin can issue website credentials without overwriting an account", async () => {
+  const { service, state } = fixture();
+  const replies = [];
+  const webhook = load("routes/webhook.js", {
+    "../services/line": {
+      text: content => ({ type: "text", text: content }),
+      reply: async (_token, message, options) => replies.push({ message, options }),
+    },
+    "../services/webMembers": service,
+    "../config/admin": { isAdminLineUserId: id => id === "admin" },
+  });
+  const send = async (userId, type, replyToken, text) => {
+    await webhook.handleEvent({ type: "message", source: { userId, type }, replyToken, message: { type: "text", text } });
+    return replies.at(-1);
+  };
+  const command = "新增網站會員 Demo123 7天";
+  for (const [id, type, token] of [["member", "user", "reply"], ["admin", "group", "reply"], ["admin", "user", "web:test"]]) {
+    const result = await send(id, type, token, command);
+    assert.doesNotMatch(result.message.text, /AI 專用密碼：/);
+    assert.equal(state.row, null);
+  }
+  assert.match((await send("admin", "user", "reply", "新增網站會員")).message.text, /7天/);
+  const started = Date.now();
+  const created = await send("admin", "user", "reply", command);
+  const generated = created.message.text.match(/AI 專用密碼：([\w-]{24})/)?.[1];
+  assert.ok(generated);
+  assert.equal(created.options.sensitive, true);
+  assert.match(created.message.text, /\/portal\/member-login/);
+  const expiry = Date.parse(state.row.expires_at);
+  assert.ok(expiry >= started + 7 * 86400000 && expiry <= Date.now() + 7 * 86400000);
+  assert.notEqual(state.row.password_hash, generated);
+  assert.equal((await service.login("demo123", generated, "line-fixture")).ok, true);
+  const previous = { ...state.row };
+  const duplicate = await send("admin", "user", "reply", "新增網站會員 demo123 30天");
+  assert.match(duplicate.message.text, /已存在/);
+  assert.doesNotMatch(duplicate.message.text, /AI 專用密碼：/);
+  assert.deepEqual(state.row, previous);
+});
 test("unknown accounts and repeated password attempts fail closed", async () => {
   const { service } = fixture();
   for (let i = 0; i < 10; i++) assert.equal((await service.login("unknown", password, "same-ip")).status, 401);

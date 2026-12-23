@@ -566,7 +566,8 @@ async function handleAdminCommand(event) {
       altText: "OFA網站會員管理", title: "OFA網站會員管理", subtitle: "BLACKDOMAIN ADMIN",
       contents: [
         note("請先在同一個瀏覽器完成管理員網站登入，再開啟管理後台。"),
-        infoLine("開通會員", "填 OFA 帳號、AI 專用密碼、期限，狀態選開通後儲存。"),
+        infoLine("LINE 直接開通", "私訊「新增網站會員 member123 7天」，系統產生 AI 專用密碼。"),
+        infoLine("網站開通", "輸入網站帳號、AI 專用密碼和開通時間後儲存。"),
         infoLine("延長／停用", "填相同 OFA 帳號，更新期限或狀態；密碼留空保留原密碼。"),
         infoLine("重設密碼", "填相同 OFA 帳號與新的 AI 專用密碼，儲存後請會員重新登入。"),
         uriButton("開啟會員管理", `${base}/portal/admin/web-members`),

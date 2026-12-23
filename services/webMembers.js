@@ -74,7 +74,11 @@ function memberExpiry(input, now) {
   return new Date(now + amount * DURATION_MS[unit]).getTime();
 }
 
-async function save(adminId, input) {
+function duplicateMember() {
+  return { ok: false, status: 409, error: "這個網站帳號已存在。請到網站會員管理修改原帳號。" };
+}
+
+async function save(adminId, input, { createOnly = false } = {}) {
   if (!isAdminLineUserId(adminId)) return { ok: false, status: 403, error: "僅限管理員操作。" };
   const account = normalize(input?.account);
   const password = input?.password;
@@ -86,14 +90,23 @@ async function save(adminId, input) {
   }
   if (password !== undefined && password !== "" && (typeof password !== "string" || password.length < 12 || password.length > 128)) return { ok: false, status: 400, error: "AI 專用密碼須為 12 至 128 字元。" };
   const existing = await lookup("account", account);
+  if (createOnly && existing) return duplicateMember();
   if (!existing && !password) return { ok: false, status: 400, error: "新增會員必須設定 AI 專用密碼。" };
   const record = { account, enabled: input.enabled, auth_version: crypto.randomUUID(), updated_at: new Date(now).toISOString(), updated_by: adminId };
   if (expiry !== null || !existing) record.expires_at = new Date(expiry ?? now).toISOString();
   if (password) record.password_hash = await hashPassword(password);
   const query = existing ? db.from("web_members").update(record).eq("id", existing.id) : db.from("web_members").insert(record);
   const { error } = await query;
+  if (createOnly && error?.code === "23505") return duplicateMember();
   if (error) throw unavailable();
   return { ok: true, expiresAt: record.expires_at ?? existing.expires_at };
+}
+
+async function createWithGeneratedPassword(adminId, account, duration) {
+  if (!isAdminLineUserId(adminId)) return { ok: false, status: 403, error: "僅限管理員操作。" };
+  const password = crypto.randomBytes(18).toString("base64url");
+  const result = await save(adminId, { account, password, duration, enabled: true }, { createOnly: true });
+  return result.ok ? { ...result, account: normalize(account), password } : result;
 }
 
 const TRIAL_SECONDS = 600;
@@ -131,4 +144,4 @@ async function redeemTrial(rawCode, ip) {
   if (error) throw unavailable();
   return data ? { ok: true, userId: memberId(data) } : invalid;
 }
-module.exports = { isMember, access, login, save, hashPassword, verifyPassword, createTrial, redeemTrial, TRIAL_SECONDS };
+module.exports = { isMember, access, login, save, createWithGeneratedPassword, hashPassword, verifyPassword, createTrial, redeemTrial, TRIAL_SECONDS };

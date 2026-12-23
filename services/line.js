@@ -141,7 +141,7 @@ function normalizeMessages(messages) {
     });
 }
 
-async function reply(replyToken, messages) {
+async function reply(replyToken, messages, { sensitive = false } = {}) {
   const normalized = normalizeMessages(messages);
   if (String(replyToken || "").startsWith("web:")) {
     webChannel.resolveReply(replyToken, normalized);
@@ -150,7 +150,7 @@ async function reply(replyToken, messages) {
   try {
     await lineClient.replyMessage(replyToken, normalized);
   } catch (err) {
-    logError("E001", err);
+    logError("E001", sensitive ? new Error("Private LINE reply failed.") : err);
   }
 }
 

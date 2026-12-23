@@ -111,6 +111,33 @@ function publicBaseUrl() {
   ).replace(/\/$/, "");
 }
 
+const WEB_MEMBER_UNITS = { 分鐘: "minutes", 小時: "hours", 天: "days" };
+
+async function replyNewWebMember(event, command) {
+  const userId = event.source?.userId || "";
+  if (!isAdminLineUserId(userId)) {
+    return reply(event.replyToken, textMessage("僅限管理員新增網站會員。"));
+  }
+  if (event.source?.type !== "user" || !event.replyToken || String(event.replyToken).startsWith("web:")) {
+    return reply(event.replyToken, textMessage("請到黑域 AI 官方 LINE 的一對一聊天室新增網站會員。"));
+  }
+  const parsed = command.match(/^新增網站會員\s+([a-z0-9]{1,64})\s+([1-9]\d*)\s*(分鐘|小時|天)$/i);
+  if (!parsed) {
+    return reply(event.replyToken, textMessage("請輸入：新增網站會員 帳號 開通時間\n例如：新增網站會員 member123 7天\n帳號限英文字母與數字，時間可用分鐘、小時或天。密碼由系統產生。"));
+  }
+  const [, account, amount, unit] = parsed;
+  try {
+    const result = await webMembers.createWithGeneratedPassword(userId, account, { amount: Number(amount), unit: WEB_MEMBER_UNITS[unit] });
+    if (!result.ok) return reply(event.replyToken, textMessage(result.error));
+    const expires = new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Taipei" }).format(new Date(result.expiresAt));
+    const lines = ["網站會員已開通", "", "帳號：" + result.account, "AI 專用密碼：" + result.password, "到期：" + expires + "（台灣時間）", "登入網址：" + publicBaseUrl() + "/portal/member-login"];
+    return await reply(event.replyToken, textMessage(lines.join("\n")), { sensitive: true });
+  } catch {
+    logError("E003", new Error("LINE member creation or delivery failed."));
+    return reply(event.replyToken, textMessage("目前無法確認開通結果，請到網站會員管理查詢。"));
+  }
+}
+
 async function replyTrialCode(event) {
   const userId = event.source?.userId || "";
   if (!isAdminLineUserId(userId)) {
@@ -188,6 +215,7 @@ async function handleEvent(event) {
   const text = event.message.text.trim();
   const userId = event.source.userId || "";
   const isWebsiteCommand = String(event.replyToken || "").startsWith("web:");
+  if (/^新增網站會員(?:\s|$)/u.test(text)) return replyNewWebMember(event, text);
   if (text === "產生體驗序號") return replyTrialCode(event);
   await refreshLineWebsiteMode();
 
