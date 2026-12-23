@@ -63,21 +63,37 @@ async function login(account, password, ip) {
   if (!verified || !allowed(row)) return { ok: false, status: 401, error: "帳號或密碼不正確，或會員權限已到期。" };
   return { ok: true, userId: memberId(row) };
 }
+const DURATION_MS = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
+
+function memberExpiry(input, now) {
+  if (input.duration === undefined) {
+    return input.enabled === false && input.expiresAt === undefined ? null : Date.parse(input.expiresAt);
+  }
+  const { amount, unit } = input.duration || {};
+  if (!Number.isSafeInteger(amount) || amount < 1 || typeof unit !== "string" || !Object.hasOwn(DURATION_MS, unit)) return NaN;
+  return new Date(now + amount * DURATION_MS[unit]).getTime();
+}
+
 async function save(adminId, input) {
   if (!isAdminLineUserId(adminId)) return { ok: false, status: 403, error: "僅限管理員操作。" };
   const account = normalize(input?.account);
   const password = input?.password;
-  const expiry = Date.parse(input?.expiresAt);
-  if (!validAccount(account) || trialAccountPattern.test(account) || typeof input?.enabled !== "boolean" || !Number.isFinite(expiry) || (input.enabled && expiry <= Date.now())) return { ok: false, status: 400, error: "請填寫正確的帳號、開通狀態及有效期限。" };
+  if (!validAccount(account) || trialAccountPattern.test(account) || typeof input?.enabled !== "boolean") return { ok: false, status: 400, error: "請填寫正確的帳號和使用狀態。" };
+  const now = Date.now();
+  const expiry = memberExpiry(input, now);
+  if ((expiry !== null && !Number.isFinite(expiry)) || (input.enabled && expiry <= now)) {
+    return { ok: false, status: 400, error: "請輸入有效的開通時間和單位。" };
+  }
   if (password !== undefined && password !== "" && (typeof password !== "string" || password.length < 12 || password.length > 128)) return { ok: false, status: 400, error: "AI 專用密碼須為 12 至 128 字元。" };
   const existing = await lookup("account", account);
   if (!existing && !password) return { ok: false, status: 400, error: "新增會員必須設定 AI 專用密碼。" };
-  const record = { account, enabled: input.enabled, expires_at: new Date(expiry).toISOString(), auth_version: crypto.randomUUID(), updated_at: new Date().toISOString(), updated_by: adminId };
+  const record = { account, enabled: input.enabled, auth_version: crypto.randomUUID(), updated_at: new Date(now).toISOString(), updated_by: adminId };
+  if (expiry !== null || !existing) record.expires_at = new Date(expiry ?? now).toISOString();
   if (password) record.password_hash = await hashPassword(password);
   const query = existing ? db.from("web_members").update(record).eq("id", existing.id) : db.from("web_members").insert(record);
   const { error } = await query;
   if (error) throw unavailable();
-  return { ok: true };
+  return { ok: true, expiresAt: record.expires_at ?? existing.expires_at };
 }
 
 const TRIAL_SECONDS = 600;

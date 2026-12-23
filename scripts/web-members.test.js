@@ -142,10 +142,15 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
     await page.goto(base + "/portal/admin/web-members");
     await page.locator("#account").fill("Malaysia123");
     await page.locator("#password").fill(password);
-    await page.locator("#expiresAt").fill("2099-12-31T12:00");
+    const beforeSave = Date.now();
+    await page.locator("#duration").fill("7");
+    await page.locator("#durationUnit").selectOption("days");
     await page.locator("#submit").click();
     await page.waitForFunction(() => document.getElementById("password").value === "");
     assert.equal(state.row.account, "malaysia123");
+    const expires = Date.parse(state.row.expires_at);
+    assert.ok(expires >= beforeSave + 7 * 86400000 && expires <= Date.now() + 7 * 86400000);
+    await page.getByRole("status").filter({ hasText: "已開通至" }).waitFor();
     if (process.env.WEB_MEMBER_CAPTURE_DIR) {
       fs.mkdirSync(process.env.WEB_MEMBER_CAPTURE_DIR, { recursive: true });
       await page.screenshot({ path: path.join(process.env.WEB_MEMBER_CAPTURE_DIR, "web-member-admin.png"), fullPage: true });
@@ -192,5 +197,10 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
     assert.equal((await sync()).status, 200);
     await service.save("admin", { account: "malaysia123", password: "replacement-password-456", enabled: true, expiresAt: future() });
     assert.equal((await sync()).status, 401);
+    const oldExpiry = state.row.expires_at;
+    assert.equal((await service.save("admin", { account: "malaysia123", enabled: true, duration: { amount: 0, unit: "hours" } })).status, 400);
+    assert.equal((await service.save("admin", { account: "malaysia123", enabled: false })).ok, true);
+    assert.equal(state.row.expires_at, oldExpiry);
+    assert.equal(state.row.enabled, false);
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
