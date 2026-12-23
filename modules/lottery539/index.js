@@ -87,8 +87,8 @@ function predictionPanel(analysis, hasHistory) {
       {
         type: "box", layout: "horizontal", spacing: "sm",
         contents: [
-          numberPanel("二中一", analysis.twoOfOne.join("  "), "至少開出一碼"),
-          numberPanel("三中一", analysis.threeOfOne.join("  "), "至少開出一碼"),
+          numberPanel("二中一", analysis.twoOfOne.join("  "), "預測其中剛好開出一碼"),
+          numberPanel("三中一", analysis.threeOfOne.join("  "), "預測其中剛好開出一碼"),
         ],
       },
       numberPanel("推薦 2 星號碼", analysis.pair.join("  "), "兩碼同時開出"),

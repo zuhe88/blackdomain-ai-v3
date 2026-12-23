@@ -515,15 +515,16 @@ function lottery539NumberChips(value,className=""){return String(value||"").spli
 function lottery539ResultCard(data,actions){
   const texts=data.texts.map(String).map(text=>text.trim()).filter(Boolean);
   const date=valueAfter(texts,"預測日期","—");
+  const groupHint=label=>texts[texts.indexOf(label)+2]||"預測其中剛好開出一碼";
   const groups=[
     {label:"孤支",hint:"單號",value:valueAfter(texts,"孤支",valueAfter(texts,"座車單號","資料不足")),style:" lone-pick"},
     ...(texts.includes("二中一") && texts.includes("三中一") ? [
-      {label:"二中一",hint:"至少開出一碼",value:valueAfter(texts,"二中一"),style:""},
-      {label:"三中一",hint:"至少開出一碼",value:valueAfter(texts,"三中一"),style:""},
+      {label:"二中一",hint:groupHint("二中一"),value:valueAfter(texts,"二中一"),style:""},
+      {label:"三中一",hint:groupHint("三中一"),value:valueAfter(texts,"三中一"),style:""},
     ] : []),
     {label:"推薦 2 星號碼",hint:"兩碼同時開出",value:valueAfter(texts,"推薦 2 星號碼"),style:" pair-pick"},
   ];
-  const picks=groups.map(({label,hint,value,style})=>`<section class="lottery539-pick${style}"><h3>${label}</h3><div class="lottery539-pick-numbers">${lottery539NumberChips(value,"prediction")}</div><small>${hint}</small></section>`).join("");
+  const picks=groups.map(({label,hint,value,style})=>`<section class="lottery539-pick${style}"><h3>${label}</h3><div class="lottery539-pick-numbers">${lottery539NumberChips(value,"prediction")}</div><small>${escapeHtml(hint)}</small></section>`).join("");
   const stats=valueAfter(texts,"歷史統計","");
   const updated=texts.find(text=>text.startsWith("最後更新 "))?.slice(5)||"—";
   const history=lottery539History(texts);

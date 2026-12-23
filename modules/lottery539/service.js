@@ -1,9 +1,10 @@
 const { loadHistory } = require("./repository");
+const { NUMBER_MIN, NUMBER_MAX } = require("./constants");
 const supabase = require("../../services/supabase");
 
 const analysisCache = new Map();
 const analysisInFlight = new Map();
-const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v2:";
+const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v3:";
 const HISTORY_WINDOW = 60;
 const MIN_HISTORY = 20;
 
@@ -109,7 +110,7 @@ function statisticalAnalysis(history, cacheKey) {
   });
   const [single, singleStats] = topRank(singles);
   const [pair, pairStats] = topRank(pairs);
-  const { two, three } = bestCoverage([...singles.keys()].sort(), draws);
+  const { two, three } = bestSingleHitGroups(draws);
   return {
     ...shared,
     pair: pair.split(" "),
@@ -124,27 +125,31 @@ function statisticalAnalysis(history, cacheKey) {
   };
 }
 
-function bestCoverage(numbers, draws) {
+function bestSingleHitGroups(draws) {
+  const numbers = Array.from({ length: NUMBER_MAX - NUMBER_MIN + 1 }, (_, index) =>
+    String(NUMBER_MIN + index).padStart(2, "0")
+  );
   const drawnNumbers = draws.map(draw => new Set(draw.numbers));
   let two = { count: -1, recent: 0 };
-  let three = two;
+  let three = { count: -1, recent: 0 };
   for (let first = 0; first < numbers.length - 1; first += 1) {
     for (let second = first + 1; second < numbers.length; second += 1) {
       const pair = [numbers[first], numbers[second]];
-      two = withBetterCoverage(two, pair, drawnNumbers);
+      two = withBetterSingleHitCount(two, pair, drawnNumbers);
       for (const third of numbers.slice(second + 1)) {
-        three = withBetterCoverage(three, [...pair, third], drawnNumbers);
+        three = withBetterSingleHitCount(three, [...pair, third], drawnNumbers);
       }
     }
   }
   return { two, three };
 }
 
-function withBetterCoverage(best, numbers, draws) {
+function withBetterSingleHitCount(best, numbers, draws) {
   let count = 0;
   let recent = 0;
   draws.forEach((draw, index) => {
-    if (!numbers.some(number => draw.has(number))) return;
+    const hits = numbers.reduce((sum, number) => sum + Number(draw.has(number)), 0);
+    if (hits !== 1) return;
     count += 1;
     if (index < 15) recent += 1;
   });
