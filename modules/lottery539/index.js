@@ -100,8 +100,10 @@ function predictionPanel(analysis) {
       text("近 5 期連開", { size: "xs", weight: "bold", color: COLORS.gold }),
       text((analysis.recentDrawCount < 5 ? "近 5 期有 " + analysis.recentDrawCount + " 期資料｜" : "")
         + (streaks || "未見號碼連續開出"), patternText),
-      text("近 5 期聯開", { size: "xs", weight: "bold", color: COLORS.gold }),
-      text(jointPairs || "沒有重複同開的號碼組合", patternText),
+      ...(jointPairs ? [
+        text("近 5 期聯開", { size: "xs", weight: "bold", color: COLORS.gold }),
+        text(jointPairs, patternText),
+      ] : []),
       text("歷史樣本", { size: "xs", weight: "bold", color: COLORS.gold }),
       text(analysis.historyCount < 20
         ? "只有 " + analysis.historyCount + " 期有效資料，至少需要 20 期。"
