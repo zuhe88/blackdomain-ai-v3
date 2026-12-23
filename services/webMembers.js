@@ -104,7 +104,8 @@ async function save(adminId, input, { createOnly = false } = {}) {
 
 async function createWithGeneratedPassword(adminId, account, duration) {
   if (!isAdminLineUserId(adminId)) return { ok: false, status: 403, error: "僅限管理員操作。" };
-  const password = crypto.randomBytes(18).toString("base64url");
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const password = Array.from({ length: 12 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("");
   const result = await save(adminId, { account, password, duration, enabled: true }, { createOnly: true });
   return result.ok ? { ...result, account: normalize(account), password } : result;
 }

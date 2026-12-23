@@ -81,7 +81,7 @@ test("private LINE admin can issue website credentials without overwriting an ac
   assert.match((await send("admin", "user", "reply", "新增網站會員")).message.text, /7天/);
   const started = Date.now();
   const created = await send("admin", "user", "reply", command);
-  const generated = created.message.text.match(/AI 專用密碼：([\w-]{24})/)?.[1];
+  const generated = created.message.text.match(/AI 專用密碼：([a-hj-km-np-z2-9]{12})$/m)?.[1];
   assert.ok(generated);
   assert.equal(created.options.sensitive, true);
   assert.match(created.message.text, /\/portal\/member-login/);
