@@ -570,7 +570,7 @@ async function handleAdminCommand(event) {
         infoLine("延長／停用", "填相同 OFA 帳號，更新期限或狀態；密碼留空保留原密碼。"),
         infoLine("重設密碼", "填相同 OFA 帳號與新的 AI 專用密碼，儲存後請會員重新登入。"),
         uriButton("開啟會員管理", `${base}/portal/admin/web-members`),
-        uriButton("OFA會員登入網址", `${base}/portal/member-login`),
+        uriButton("網站會員登入網址", `${base}/portal/member-login`),
       ],
     }));
   }

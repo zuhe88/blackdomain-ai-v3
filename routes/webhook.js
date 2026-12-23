@@ -133,11 +133,16 @@ async function replyTrialCode(event) {
 
 function websiteAccessReply(event) {
   const userId = event.source?.userId || "";
-  const code = webChannel.issue(userId);
   const base = publicBaseUrl();
   const availability = isLineWebsiteOnlyMode()
     ? "黑域AI LINE 分析功能暫時改由網站版提供"
     : "黑域AI LINE 與網站版皆可使用，請選擇習慣的方式進行分析。";
+  if (!isAdminLineUserId(userId)) {
+    return reply(event.replyToken, textMessage(
+      availability + "\n\n網站登入連結：\n" + base + "/portal/member-login\n\n請輸入管理員提供的帳號與 AI 專用密碼。",
+    ));
+  }
+  const code = webChannel.issue(userId);
   return reply(event.replyToken, textMessage(
     `${availability}\n\n網站登入連結（10 分鐘內有效）：\n${base}/portal/login?code=${code}\n\n請點擊連結進入分析中心，請勿轉傳。`,
   ));

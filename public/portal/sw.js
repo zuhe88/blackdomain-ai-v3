@@ -1,4 +1,4 @@
-const CACHE_VERSION = "blackdomain-pwa-20261204.01";
+const CACHE_VERSION = "blackdomain-pwa-20261222.01";
 const APP_SHELL = [
   "/portal/symbol-lessons.css?v=20261114.03",
   "/portal/symbol-lessons.js?v=20261114.03",
@@ -10,7 +10,7 @@ const APP_SHELL = [
   "/portal/styles.css?v=20260907.06",
   "/portal/mobile.css?v=20260907.06",
   "/portal/admin.css?v=20260907.06",
-  "/portal/app.js?v=20261204.01",
+  "/portal/app.js?v=20261222.01",
   "/portal/manifest.webmanifest",
   "/portal/icons/icon-192.png",
   "/portal/icons/icon-512.png",
@@ -56,7 +56,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/portal/login") || url.pathname === "/portal/member-login" || url.pathname.startsWith("/portal/admin/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/portal/login") || ["/portal/member-login", "/portal/mobile-login"].includes(url.pathname) || url.pathname.startsWith("/portal/admin/")) return;
   if (request.mode === "navigate" && url.pathname.startsWith("/portal/")) {
     event.respondWith(networkFirst(request, "/portal/index.html"));
     return;

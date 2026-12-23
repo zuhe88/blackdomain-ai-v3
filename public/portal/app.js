@@ -383,11 +383,12 @@ function renderRoute(){if(!authenticated)return renderLogin();const [categoryKey
 let trialAnchorHandled = false;
 function renderLogin() {
   document.body.classList.remove("is-authenticated");
+  const loginPath = "/portal/member-login" + (new URLSearchParams(location.search).get("embed") === "1" ? "?embed=1" : "");
   view.innerHTML = `<section class="screen login-screen portal-entry">
     <article class="login-panel">
-      <h1>登入 3A 帳號</h1>
-      <p class="login-copy">已驗證並開通的會員，可用原綁定的 LINE 收取登入驗證碼。</p>
-      <a class="login-cta login-official portal-entry-login" href="/portal/mobile-login"><b>登入 3A 帳號</b><i aria-hidden="true">›</i></a>
+      <h1>黑域 AI 會員登入</h1>
+      <p class="login-copy">使用管理員提供的帳號與 AI 專用密碼登入。</p>
+      <a class="login-cta login-official portal-entry-login" href="${loginPath}"><b>帳密登入</b><i aria-hidden="true">›</i></a>
       <section class="portal-trial" id="trial-entry" aria-labelledby="trial-heading">
         <h2 id="trial-heading" tabindex="-1">免費體驗序號</h2>
         <p id="trial-help">輸入序號即可開始 10 分鐘免費體驗。</p>
@@ -401,7 +402,7 @@ function renderLogin() {
         </form>
       </section>
       <section class="portal-first-use" aria-labelledby="first-use-heading">
-        <div><h2 id="first-use-heading">第一次使用？</h2><p>請先加管理員 LINE，驗證你的 3A 帳號。</p></div>
+        <div><h2 id="first-use-heading">第一次使用？</h2><p>請向管理員申請網站帳號與 AI 專用密碼。</p></div>
         <a href="https://line.me/ti/p/@893jrweh" target="_blank" rel="noopener noreferrer"><span>加管理員 LINE</span><strong>@893jrweh</strong></a>
       </section>
     </article>

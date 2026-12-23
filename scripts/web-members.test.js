@@ -119,11 +119,11 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
   require("../routes/images").registerImageRoutes(app);
   const { portalCsrf, securityHeaders } = require("../middleware/portalSecurity");
   app.use(securityHeaders, portalCsrf);
-  const sessions = new Map([["admin-token", "admin"]]);
+  const sessions = new Map([["admin-token", "admin"], ["legacy-member-token", "legacy-member"]]);
   const routes = load("routes/webPortal.js", {
     path, express, "../services/webMembers": service,
     "../modules/baccarat": { reconcileActiveBaccaratSession: async () => ({}) },
-    "../services/webChannel": { authenticate: token => sessions.get(token), issueSession: id => { sessions.set("member-token", id); return "member-token"; } },
+    "../services/webChannel": { authenticate: token => sessions.get(token), redeem: async code => code === "admin" ? "admin-token" : code === "member" ? "legacy-member-token" : null, issueSession: id => { sessions.set("member-token", id); return "member-token"; } },
     "../modules/vip/lineTransfer": { isLineRevoked: async () => false },
     "../config/admin": { isAdminLineUserId: id => id === "admin" },
   });
@@ -151,10 +151,21 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
       await page.screenshot({ path: path.join(process.env.WEB_MEMBER_CAPTURE_DIR, "web-member-admin.png"), fullPage: true });
     }
     await context.clearCookies();
+    const oldLine = code => fetch(base + "/portal/login?code=" + code, { method: "POST", redirect: "manual" });
+    const retiredLine = await oldLine("member");
+    assert.equal(retiredLine.headers.get("location"), "/portal/member-login");
+    assert.equal(retiredLine.headers.get("set-cookie"), null);
+    const adminLine = await oldLine("admin");
+    assert.equal(adminLine.headers.get("location"), "/portal/");
+    assert.match(adminLine.headers.get("set-cookie"), /blackdomain_web=admin-token/);
+    const oldMobile = await fetch(base + "/portal/mobile-login?embed=1", { redirect: "manual" });
+    assert.equal(oldMobile.headers.get("location"), "/portal/member-login?embed=1");
+    const oldCode = await fetch(base + "/api/mobile/login/request", { method: "POST" });
+    assert.equal(oldCode.status, 410);
     for (const width of [375, 430, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(base + "/portal/member-login");
-      assert.equal(await page.getByLabel("OFA 帳號", { exact: true }).count(), 1);
+      assert.equal(await page.getByLabel("網站會員帳號", { exact: true }).count(), 1);
       assert.equal(await page.locator("img").evaluate(img => img.complete && img.naturalWidth > 0), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       if (process.env.WEB_MEMBER_CAPTURE_DIR) await page.screenshot({ path: path.join(process.env.WEB_MEMBER_CAPTURE_DIR, `web-member-login-${width}.png`), fullPage: true });
@@ -170,6 +181,13 @@ test("browser login and admin form at mobile/desktop widths, with actual CSRF mi
     const response = await responsePromise;
     assert.equal(response.status(), 200);
     assert.match((await response.allHeaders())["set-cookie"], /HttpOnly; Secure; SameSite=Lax/);
+    const embedLogin = await fetch(base + "/api/web/member/login", {
+      method: "POST", headers: { "x-blackdomain-portal": "1", "content-type": "application/json" },
+      body: JSON.stringify({ account: "Malaysia123", password, embed: true }),
+    });
+    assert.equal(embedLogin.status, 200);
+    assert.match(embedLogin.headers.get("set-cookie"), /HttpOnly; Secure; SameSite=None/);
+    assert.equal((await embedLogin.json()).sessionToken, "member-token");
     const sync = () => fetch(base + "/api/web/sync", { method: "POST", headers: { "x-blackdomain-portal": "1", cookie: "blackdomain_web=member-token" } });
     assert.equal((await sync()).status, 200);
     await service.save("admin", { account: "malaysia123", password: "replacement-password-456", enabled: true, expiresAt: future() });

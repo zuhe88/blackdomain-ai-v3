@@ -1575,6 +1575,7 @@ async function main() {
     throw new Error("Web login must redeem its one-time code through POST");
   }
   const webPortalRouteSource = fs.readFileSync(path.join(root, "routes", "webPortal.js"), "utf8");
+  const memberLoginSource = fs.readFileSync(path.join(root, "public", "web-members", "login.html"), "utf8");
   const mobileLoginSource = fs.readFileSync(path.join(root, "services", "mobileAccountLogin.js"), "utf8");
   const assistantBookmarkletSource = fs.readFileSync(path.join(root, "public", "assistant", "bookmarklet.js"), "utf8");
   const assistantInstallSource = fs.readFileSync(path.join(root, "public", "assistant", "index.html"), "utf8");
@@ -1640,8 +1641,8 @@ async function main() {
   if (webManifest.start_url !== "/portal/mobile-login?source=pwa") {
     throw new Error("Installed member PWA must start at the persistent mobile login entry");
   }
-  for (const expected of ['id="installButton"', 'apple-mobile-web-app-capable', 'navigator.serviceWorker.register("/portal/sw.js"']) {
-    if (!webPortalRouteSource.includes(expected)) throw new Error(`Mobile login PWA install flow is missing: ${expected}`);
+  for (const expected of ['rel="manifest"', 'autocomplete="current-password"', "/api/web/member/login"]) {
+    if (!memberLoginSource.includes(expected)) throw new Error("Account login page is missing: " + expected);
   }
   for (const expected of ["blackdomain-floating-assistant", "attachShadow", "pointermove", "DRAG_THRESHOLD", "Math.hypot", "pointercancel", "mobile-login?embed=1"]) {
     if (!assistantBookmarkletSource.includes(expected)) throw new Error(`Floating assistant bookmarklet is missing: ${expected}`);
@@ -1655,8 +1656,8 @@ async function main() {
   for (const expected of ['req.query?.embed === "1"', "frame-ancestors https:"]) {
     if (!portalSecuritySource.includes(expected)) throw new Error(`Floating assistant frame restriction is missing: ${expected}`);
   }
-  for (const expected of ['req.body?.embed === true ? "None" : "Lax"', "document.requestStorageAccess", 'embedded?"/portal/?embed=1":"/portal/"', "blackdomain_session", "sessionToken"]) {
-    if (!webPortalRouteSource.includes(expected)) throw new Error(`Embedded member login flow is missing: ${expected}`);
+  for (const expected of ["sessionToken", "/portal/?embed=1#session="]) {
+    if (!memberLoginSource.includes(expected)) throw new Error("Embedded member login flow is missing: " + expected);
   }
   for (const expected of ['rel="manifest"', 'apple-mobile-web-app-capable', 'id="installApp"', 'id="installDialog"']) {
     if (!webPortalSource.includes(expected)) throw new Error(`Web portal PWA UI is missing: ${expected}`);
@@ -1695,7 +1696,7 @@ async function main() {
   for (const expected of ["accessAllowed", "renderAccessDenied", "LINE：@893jrweh", "https://line.me/ti/p/@893jrweh", "accessExpired?renderAccessExpired():renderAccessDenied(categoryKey)", "setAccessIndicator", 'action.text==="綁定"']) {
     if (!webPortalAppSource.includes(expected)) throw new Error(`Web portal card-level access guard is missing: ${expected}`);
   }
-  for (const expected of ["前往官方帳號登入", "開通權限・聯絡管理員", "https://line.me/ti/p/@391wiftp", "https://line.me/ti/p/@893jrweh", "login-panel", "login-official", "login-manager"]) {
+  for (const expected of ["帳密登入", "/portal/member-login", "AI 專用密碼", "https://line.me/ti/p/@893jrweh", "login-panel", "login-official"]) {
     if (!webPortalAppSource.includes(expected) && !webPortalStylesSource.includes(expected)) throw new Error(`Web login guidance is missing: ${expected}`);
   }
   for (const expected of ["automaticBaccarat", "本局已結算", "下一局分析已自動更新", "automatic-round-update"]) {

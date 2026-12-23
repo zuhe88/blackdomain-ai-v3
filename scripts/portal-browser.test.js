@@ -209,7 +209,7 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
     await page.setViewportSize({width:375,height:900});
     await page.evaluate(()=>{localStorage.setItem("blackdomain_session","fixture");sessionStorage.setItem("blackdomain_session","fixture");});
     await page.getByRole('button',{name:'登出',exact:true}).click();
-    await page.getByRole('heading',{name:'登入 3A 帳號',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'黑域 AI 會員登入',exact:true}).waitFor();
     assert.equal(new URL(page.url()).pathname,'/portal/');
     assert.equal(await page.locator('#logoutButton').isVisible(),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem("blackdomain_session")||sessionStorage.getItem("blackdomain_session")),null);
@@ -219,7 +219,7 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
       await page.goto(base+'/portal/?test-width='+width+'#trial-entry');
       await page.getByRole('heading',{name:'免費體驗序號',exact:true}).waitFor();
       await page.locator('#trial-heading:focus').waitFor();
-      assert.equal(await page.getByRole('link',{name:'登入 3A 帳號',exact:true}).getAttribute('href'),'/portal/mobile-login');
+      assert.equal(await page.getByRole('link',{name:'帳密登入',exact:true}).getAttribute('href'),'/portal/member-login');
       assert.equal(await page.getByRole('link',{name:/加管理員 LINE/}).getAttribute('href'),'https://line.me/ti/p/@893jrweh');
       await fit('guest entry '+width);
     }
