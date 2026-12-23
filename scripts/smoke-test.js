@@ -1626,7 +1626,7 @@ async function main() {
   if (!webPortalSource.includes('name="robots" content="noindex,nofollow,noarchive"')) {
     throw new Error("Private member portal must be excluded from search indexing");
   }
-  for (const expected of ["app.js?v=20261223.03", "styles.css?v=20261223.02", "admin.css?v=20260907.06"]) {
+  for (const expected of ["app.js?v=20261224.01", "styles.css?v=20261223.02", "admin.css?v=20260907.06"]) {
     if (!webPortalSource.includes(expected)) throw new Error(`Website cache-busted asset is missing: ${expected}`);
   }
   for (const expected of ["etag: false", '"cache-control", "no-store, no-cache, must-revalidate"', "web.waitReply(replyToken, 20_000)", 'portalBuild: "20261114.03"', 'isAdminLineUserId(userId)', '"/api/web/admin/monitor"', '"/api/mobile/login/account"', "sessionToken: token"]) {
@@ -1879,7 +1879,7 @@ async function main() {
     if (!lottery539ServiceSource.includes(expected)) throw new Error(`539 same-draw result lock is missing: ${expected}`);
   }
   const lottery539RepositorySource = fs.readFileSync(path.join(__dirname, "..", "modules", "lottery539", "repository.js"), "utf8");
-  for (const expected of ["ANALYSIS_KEY_PREFIX", "loadPersistedAnalysis", "persistAnalysis", "statisticalAnalysis(history, cacheKey)"]) {
+  for (const expected of ["ANALYSIS_KEY_PREFIX", "loadPersistedAnalysis", "persistAnalysis", "trendAnalysis(history, cacheKey)"]) {
     if (!lottery539ServiceSource.includes(expected)) throw new Error(`539 cross-restart daily lock is missing: ${expected}`);
   }
   if (!lottery539RepositorySource.includes("10 * 60 * 1000")) throw new Error("539 draw history cache must refresh after the nightly draw");

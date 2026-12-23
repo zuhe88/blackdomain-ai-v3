@@ -1,12 +1,11 @@
 const { loadHistory } = require("./repository");
-const { NUMBER_MIN, NUMBER_MAX } = require("./constants");
 const supabase = require("../../services/supabase");
 
 const analysisCache = new Map();
 const analysisInFlight = new Map();
-const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v3:";
-const HISTORY_WINDOW = 60;
-const MIN_HISTORY = 20;
+const ANALYSIS_KEY_PREFIX = "lottery539:analysis:recent-pattern-v1:";
+const RECENT_DRAW_COUNT = 5;
+const SAME_WEEKDAY_WEIGHT = 2;
 
 function taiwanParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat("zh-TW", {
@@ -85,96 +84,106 @@ function historyBefore(records, cacheKey) {
     if (!Number.isFinite(date.getTime()) || dateKey(date) !== key || key >= cacheKey) continue;
     if (!byDate.has(key)) byDate.set(key, { date: formatDate(date), numbers: record.numbers });
   }
-  return [...byDate.keys()].sort().reverse().slice(0, HISTORY_WINDOW).map(key => byDate.get(key));
+  return byDate;
 }
 
-function statisticalAnalysis(history, cacheKey) {
-  const draws = historyBefore(history, cacheKey);
-  const shared = {
-    historyCount: draws.length,
-    recentHistory: draws.slice(0, 3),
-  };
-  if (draws.length < MIN_HISTORY) {
-    return { ...shared, pair: [], single: "", twoOfOne: [], threeOfOne: [], source: "missing-history" };
+function previousDrawDate(date) {
+  const previous = addDrawDateDays(date, -1);
+  return previous.getUTCDay() === 0 ? addDrawDateDays(previous, -1) : previous;
+}
+
+function longestRun(results) {
+  let current = 0;
+  let longest = 0;
+  for (const hit of results) {
+    current = hit ? current + 1 : 0;
+    longest = Math.max(longest, current);
   }
+  return longest;
+}
 
-  const singles = new Map();
-  const pairs = new Map();
-  draws.forEach(({ numbers }, index) => {
-    const ordered = [...numbers].sort();
-    const recent = index < 15 ? 1 : 0;
-    ordered.forEach((number, position) => {
-      tally(singles, number, recent);
-      for (const partner of ordered.slice(position + 1)) tally(pairs, number + " " + partner, recent);
-    });
+function scorePattern(sameWeekday, streak) {
+  return Number(sameWeekday) * SAME_WEEKDAY_WEIGHT + Math.max(streak - 1, 0);
+}
+
+function trendAnalysis(history, cacheKey) {
+  const byDate = historyBefore(history, cacheKey);
+  const target = new Date(cacheKey + "T12:00:00Z");
+  const lastWeekDate = addDrawDateDays(target, -7);
+  const lastWeek = byDate.get(dateKey(lastWeekDate));
+  const recent = [];
+  let drawDate = target;
+  for (let index = 0; index < RECENT_DRAW_COUNT; index += 1) {
+    drawDate = previousDrawDate(drawDate);
+    recent.push(byDate.get(dateKey(drawDate)));
+  }
+  const draws = recent.filter(Boolean);
+  const lastWeekNumbers = lastWeek?.numbers || [];
+  const lastWeekSet = new Set(lastWeekNumbers);
+  const recentSets = recent.map(record => new Set(record?.numbers));
+  const observed = new Set([...lastWeekNumbers, ...draws.flatMap(record => record.numbers)]);
+  const indicators = [...observed].sort().map(number => {
+    const streak = longestRun(recentSets.map(draw => draw.has(number)));
+    return { number, streak, score: scorePattern(lastWeekSet.has(number), streak) };
   });
-  const [single, singleStats] = topRank(singles);
-  const [pair, pairStats] = topRank(pairs);
-  const { two, three } = bestSingleHitGroups(draws);
+  const candidates = indicators.filter(item => item.score > 0);
+  const ranked = [...candidates].sort((a, b) => b.score - a.score || b.streak - a.streak);
+  const secondDraw = nextAvailableDrawDate(addDrawDateDays(target, 1));
+  const thirdDraw = nextAvailableDrawDate(addDrawDateDays(secondDraw, 1));
+  const groups = rankGroups(candidates, lastWeekSet, recentSets);
   return {
-    ...shared,
-    pair: pair.split(" "),
-    single,
-    twoOfOne: two.numbers,
-    threeOfOne: three.numbers,
-    pairCount: pairStats.count,
-    singleCount: singleStats.count,
-    twoOfOneCount: two.count,
-    threeOfOneCount: three.count,
-    source: "history",
+    lastWeekDate: formatDate(lastWeekDate),
+    lastWeekNumbers,
+    streaks: indicators.filter(item => item.streak > 1).sort((a, b) => b.streak - a.streak)
+      .map(({ number, streak }) => ({ number, streak })),
+    recentDrawCount: draws.length,
+    recentHistory: draws.slice(0, 3),
+    pair: groups.pair?.numbers || [],
+    single: ranked[0]?.number || "",
+    five: ranked.length >= 5 ? ranked.slice(0, 5).map(item => item.number) : [],
+    threeDrawPicks: ranked.length >= 3 ? ranked.slice(0, 3).map(item => item.number) : [],
+    threeDrawDates: [target, secondDraw, thirdDraw].map(formatDate),
+    twoOfOne: groups.two?.numbers || [],
+    threeOfOne: groups.three?.numbers || [],
   };
 }
 
-function bestSingleHitGroups(draws) {
-  const numbers = Array.from({ length: NUMBER_MAX - NUMBER_MIN + 1 }, (_, index) =>
-    String(NUMBER_MIN + index).padStart(2, "0")
-  );
-  const drawnNumbers = draws.map(draw => new Set(draw.numbers));
-  let two = { count: -1, recent: 0 };
-  let three = { count: -1, recent: 0 };
-  for (let first = 0; first < numbers.length - 1; first += 1) {
-    for (let second = first + 1; second < numbers.length; second += 1) {
-      const pair = [numbers[first], numbers[second]];
-      two = withBetterSingleHitCount(two, pair, drawnNumbers);
-      for (const third of numbers.slice(second + 1)) {
-        three = withBetterSingleHitCount(three, [...pair, third], drawnNumbers);
+function rankGroups(candidates, lastWeek, recent) {
+  const result = {};
+  candidates.forEach((first, index) => {
+    for (const [offset, second] of candidates.slice(index + 1).entries()) {
+      const pair = [first, second];
+      result.pair = betterGroup(result.pair, pair, 2, lastWeek, recent);
+      result.two = betterGroup(result.two, pair, 1, lastWeek, recent);
+      for (const third of candidates.slice(index + offset + 2)) {
+        result.three = betterGroup(result.three, [...pair, third], 1, lastWeek, recent);
       }
     }
-  }
-  return { two, three };
-}
-
-function withBetterSingleHitCount(best, numbers, draws) {
-  let count = 0;
-  let recent = 0;
-  draws.forEach((draw, index) => {
-    const hits = numbers.reduce((sum, number) => sum + Number(draw.has(number)), 0);
-    if (hits !== 1) return;
-    count += 1;
-    if (index < 15) recent += 1;
   });
-  return count > best.count || (count === best.count && recent > best.recent)
-    ? { count, recent, numbers }
+  return result;
+}
+
+function betterGroup(best, members, requiredHits, lastWeek, recent) {
+  const numbers = members.map(item => item.number);
+  const hits = draw => numbers.filter(number => draw.has(number)).length === requiredHits;
+  const streak = longestRun(recent.map(hits));
+  const groupScore = scorePattern(hits(lastWeek), streak);
+  const memberScore = members.reduce((score, item) => score + item.score, 0);
+  // Prefer evidence for the whole group, then the strength of its individual numbers.
+  return !best || groupScore > best.groupScore || (groupScore === best.groupScore && memberScore > best.memberScore)
+    ? { numbers, groupScore, memberScore }
     : best;
-}
-
-function tally(counts, number, recent) {
-  const stats = counts.get(number) || { count: 0, recent: 0 };
-  stats.count += 1;
-  stats.recent += recent;
-  counts.set(number, stats);
-}
-
-function topRank(counts) {
-  return [...counts].sort(([left, a], [right, b]) =>
-    b.count - a.count || b.recent - a.recent || left.localeCompare(right)
-  )[0];
 }
 
 function cloneAnalysis(analysis) {
   return {
     ...analysis,
+    lastWeekNumbers: [...analysis.lastWeekNumbers],
+    streaks: analysis.streaks.map(item => ({ ...item })),
     pair: [...analysis.pair],
+    five: [...analysis.five],
+    threeDrawPicks: [...analysis.threeDrawPicks],
+    threeDrawDates: [...analysis.threeDrawDates],
     twoOfOne: [...analysis.twoOfOne],
     threeOfOne: [...analysis.threeOfOne],
     recentHistory: (analysis.recentHistory || []).map((record) => ({
@@ -185,12 +194,14 @@ function cloneAnalysis(analysis) {
 }
 
 function isCompleteAnalysis(value) {
-  return value?.source === "history"
-    && Array.isArray(value.pair) && value.pair.length === 2
-    && Array.isArray(value.twoOfOne) && value.twoOfOne.length === 2
-    && Array.isArray(value.threeOfOne) && value.threeOfOne.length === 3
-    && /^\d{2}$/.test(value.single)
-    && value.historyCount >= MIN_HISTORY;
+  return value?.lastWeekNumbers?.length === 5
+    && value.recentDrawCount === RECENT_DRAW_COUNT
+    && value.pair?.length === 2
+    && value.twoOfOne?.length === 2
+    && value.threeOfOne?.length === 3
+    && value.five?.length === 5
+    && value.threeDrawPicks?.length === 3
+    && value.threeDrawDates?.length === 3;
 }
 
 async function loadPersistedAnalysis(cacheKey) {
@@ -224,7 +235,7 @@ async function computeAnalysis(cacheKey) {
   const history = await loadHistory();
   const analysis = {
     date: formatDate(new Date(cacheKey + "T12:00:00Z")),
-    ...statisticalAnalysis(history, cacheKey),
+    ...trendAnalysis(history, cacheKey),
     updatedAt: taiwanNowText(),
   };
   if (isCompleteAnalysis(analysis)) {
@@ -256,6 +267,6 @@ async function buildAnalysis() {
 module.exports = {
   targetDate,
   formatDate,
-  statisticalAnalysis,
+  trendAnalysis,
   buildAnalysis,
 };

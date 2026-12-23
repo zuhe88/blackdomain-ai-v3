@@ -31,7 +31,7 @@ function menuFlex() {
     quickReply: menuQuickReply(),
     footer: "BLACKDOMAIN 539 AI",
     contents: [
-      card("🔥 AI今日預測", "孤支、二中一、三中一與 2 星", "AI今日預測"),
+      card("🔥 AI今日預測", "上週同日、近期連開與號碼推薦", "AI今日預測"),
       card("🏠 返回首頁", "回到 BLACKDOMAIN AI 首頁", "首頁"),
     ],
   });
@@ -52,7 +52,10 @@ function numberPanel(label, numbers, hint, featured = false) {
   };
 }
 
-function predictionPanel(analysis, hasHistory) {
+function predictionPanel(analysis) {
+  const patternText = { size: "xs", color: COLORS.muted, wrap: true };
+  const lastWeek = analysis.lastWeekNumbers.length ? analysis.lastWeekNumbers.join(" · ") : "無開獎資料";
+  const streaks = analysis.streaks.map(item => item.number + "（連 " + item.streak + " 期）").join("、");
   return {
     type: "box",
     layout: "vertical",
@@ -92,15 +95,13 @@ function predictionPanel(analysis, hasHistory) {
         ],
       },
       numberPanel("推薦 2 星號碼", analysis.pair.join("  "), "兩碼同時開出"),
-      text("歷史統計", { size: "xs", weight: "bold", color: COLORS.gold }),
-      text(hasHistory
-        ? "近 " + analysis.historyCount + " 期｜孤支 " + analysis.singleCount + " 期｜二中一 " + analysis.twoOfOneCount
-          + " 期｜三中一 " + analysis.threeOfOneCount + " 期｜2 星同開 " + analysis.pairCount + " 期"
-        : "有效歷史開獎需至少 20 期，目前 " + analysis.historyCount + " 期。", {
-        size: "xxs",
-        color: COLORS.muted,
-        align: "center",
-      }),
+      numberPanel("推薦 5 碼", analysis.five.join("  "), "單號訊號前 5 名"),
+      numberPanel("三期內可用", analysis.threeDrawPicks.join("  "), analysis.threeDrawDates.join("、")),
+      text("上週同日", { size: "xs", weight: "bold", color: COLORS.gold }),
+      text(analysis.lastWeekDate + "｜" + lastWeek, patternText),
+      text("近期連開", { size: "xs", weight: "bold", color: COLORS.gold }),
+      text((analysis.recentDrawCount < 5 ? "近 5 期有 " + analysis.recentDrawCount + " 期資料｜" : "")
+        + (streaks || "未見號碼連續開出"), patternText),
     ],
   };
 }
@@ -138,7 +139,6 @@ function recentDrawPanel(record, index) {
 }
 
 function analysisFlex(title, analysis) {
-  const hasHistory = analysis.source !== "missing-history";
   return bubble({
     altText: "539AI",
     title,
@@ -146,10 +146,10 @@ function analysisFlex(title, analysis) {
     quickReply: lotteryQuickReply(),
     footer: "BLACKDOMAIN 539 AI",
     contents: [
-      predictionPanel(analysis, hasHistory),
+      predictionPanel(analysis),
       ...analysis.recentHistory.map(recentDrawPanel),
       text(`最後更新 ${analysis.updatedAt}`, { size: "xxs", color: COLORS.muted, align: "center" }),
-      note("歷史出現次數僅供參考。每期獨立開獎。"),
+      note("歷史訊號供參考。每期獨立開獎。"),
     ],
   });
 }
