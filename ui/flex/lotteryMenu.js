@@ -95,7 +95,7 @@ function lotteryMenuFlex() {
         }),
         gameCard({
           title: "今彩539",
-          subtitle: "今日號碼、熱號與冷號分析",
+          subtitle: "歷史 2 星組合與座車單號",
           image: "lottery539-hd.webp",
           actionText: "539",
         }),

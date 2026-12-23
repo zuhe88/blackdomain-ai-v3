@@ -1,10 +1,11 @@
-const { askLottery539AI } = require("../../services/openai");
 const { loadHistory } = require("./repository");
 const supabase = require("../../services/supabase");
 
 const analysisCache = new Map();
 const analysisInFlight = new Map();
-const ANALYSIS_KEY_PREFIX = "lottery539:analysis:";
+const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v1:";
+const HISTORY_WINDOW = 60;
+const MIN_HISTORY = 20;
 
 function taiwanParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat("zh-TW", {
@@ -68,149 +69,68 @@ function dateKey(date = targetDate()) {
   return `${year}-${month}-${day}`;
 }
 
-function deriveSet(offset, excluded = []) {
-  const key = dateKey(targetDate());
-  const blocked = new Set(excluded.map((item) => Number(item)));
-  let seed = Array.from(`${key}:${offset}`).reduce((sum, char) => ((sum * 33) + char.charCodeAt(0)) >>> 0, 539);
-  const numbers = [];
-
-  while (numbers.length < 5 && numbers.length + blocked.size < 39) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    const value = (seed % 39) + 1;
-    if (!blocked.has(value) && !numbers.includes(value)) numbers.push(value);
-  }
-
-  return numbers.sort((a, b) => a - b).map((n) => String(n).padStart(2, "0"));
-}
-
 function taiwanNowText() {
   return new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 }
 
-function normalizeAiNumbers(value, excluded = []) {
-  const blocked = new Set(excluded.map((item) => String(item).padStart(2, "0")));
-  const source = Array.isArray(value) ? value : String(value || "").match(/\d{1,2}/g) || [];
-  const result = [];
-
-  for (const item of source) {
-    const number = Number(String(item).replace(/\D/g, ""));
-    const text = String(number).padStart(2, "0");
-    if (number >= 1 && number <= 39 && !blocked.has(text) && !result.includes(text)) result.push(text);
-    if (result.length >= 5) break;
+function historyBefore(records, cacheKey) {
+  const byDate = new Map();
+  for (const record of records) {
+    const parts = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(record.date.trim());
+    if (!parts) continue;
+    const [, year, month, day] = parts;
+    const key = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-");
+    const date = new Date(key + "T12:00:00Z");
+    if (!Number.isFinite(date.getTime()) || dateKey(date) !== key || key >= cacheKey) continue;
+    if (!byDate.has(key)) byDate.set(key, { date: formatDate(date), numbers: record.numbers });
   }
-
-  return result;
+  return [...byDate.keys()].sort().reverse().slice(0, HISTORY_WINDOW).map(key => byDate.get(key));
 }
 
-function sameSet(a = [], b = []) {
-  if (a.length !== b.length) return false;
-  const left = [...a].sort().join(",");
-  const right = [...b].sort().join(",");
-  return left === right;
-}
-
-function mixedPrediction(rows, hot, cold, offset) {
-  const seed = Array.from(String(offset || dateKey())).reduce((sum, char) => ((sum * 31) + char.charCodeAt(0)) >>> 0, 7);
-  const hotPool = rows
-    .filter((item) => hot.includes(item.number))
-    .sort((a, b) => b.frequency - a.frequency || Number(a.number) - Number(b.number));
-  const coldPool = rows
-    .filter((item) => cold.includes(item.number))
-    .sort((a, b) => b.gap - a.gap || Number(a.number) - Number(b.number));
-  const balancePool = rows
-    .filter((item) => !hot.includes(item.number) && !cold.includes(item.number))
-    .sort((a, b) => (b.frequency + Math.min(b.gap, 12)) - (a.frequency + Math.min(a.gap, 12)) || Number(a.number) - Number(b.number));
-  const pools = [hotPool, balancePool, coldPool, balancePool, hotPool];
-  const result = [];
-
-  for (let index = 0; index < pools.length; index += 1) {
-    const pool = pools[index];
-    const item = pool[(seed + index * 2) % Math.max(1, pool.length)];
-    if (item && !result.includes(item.number)) result.push(item.number);
+function statisticalAnalysis(history, cacheKey) {
+  const draws = historyBefore(history, cacheKey);
+  const shared = {
+    historyCount: draws.length,
+    recentHistory: draws.slice(0, 3),
+  };
+  if (draws.length < MIN_HISTORY) {
+    return { ...shared, pair: [], single: "", pairCount: 0, singleCount: 0, source: "missing-history" };
   }
 
-  for (const item of [...balancePool, ...hotPool, ...coldPool]) {
-    if (result.length >= 5) break;
-    if (!result.includes(item.number)) result.push(item.number);
-  }
-
-  return result.slice(0, 5).sort((a, b) => Number(a) - Number(b));
-}
-
-function statisticalAnalysis(history, offset) {
-  const frequency = new Map();
-  const lastSeen = new Map();
-  for (let number = 1; number <= 39; number += 1) {
-    const key = String(number).padStart(2, "0");
-    frequency.set(key, 0);
-    lastSeen.set(key, 999);
-  }
-
-  history.forEach((record, index) => {
-    for (const number of record.numbers || []) {
-      frequency.set(number, (frequency.get(number) || 0) + 1);
-      if ((lastSeen.get(number) || 999) === 999) lastSeen.set(number, index);
-    }
+  const singles = new Map();
+  const pairs = new Map();
+  draws.forEach(({ numbers }, index) => {
+    const ordered = [...numbers].sort();
+    const recent = index < 15 ? 1 : 0;
+    ordered.forEach((number, position) => {
+      tally(singles, number, recent);
+      for (const partner of ordered.slice(position + 1)) tally(pairs, number + " " + partner, recent);
+    });
   });
-
-  const rows = Array.from(frequency.keys()).map((number) => ({
-    number,
-    frequency: frequency.get(number) || 0,
-    gap: lastSeen.get(number) || 999,
-  }));
-
-  const hot = rows
-    .sort((a, b) => b.frequency - a.frequency || a.gap - b.gap || Number(a.number) - Number(b.number))
-    .slice(0, 5)
-    .map((item) => item.number);
-
-  const cold = rows
-    .filter((item) => !hot.includes(item.number))
-    .sort((a, b) => a.frequency - b.frequency || b.gap - a.gap || Number(a.number) - Number(b.number))
-    .slice(0, 5)
-    .map((item) => item.number);
-
-  const prediction = mixedPrediction(rows, hot, cold, offset);
-
+  const [single, singleStats] = topRank(singles);
+  const [pair, pairStats] = topRank(pairs);
   return {
-    prediction,
-    hot: hot.sort((a, b) => Number(a) - Number(b)),
-    cold: cold.sort((a, b) => Number(a) - Number(b)),
-    summary: `已分析最近 ${history.length} 期歷史資料。`,
-    source: "history",
+    ...shared, pair: pair.split(" "), single, pairCount: pairStats.count, singleCount: singleStats.count, source: "history",
   };
 }
 
-async function gptAnalysis(history, offset) {
-  const content = await askLottery539AI({
-    targetDate: formatDate(targetDate()),
-    history: history.slice(0, 60),
-  });
-  const jsonText = String(content || "").replace(/```json|```/g, "").trim();
-  const parsed = JSON.parse(jsonText);
-  const prediction = normalizeAiNumbers(parsed.prediction);
-  const hot = normalizeAiNumbers(parsed.hot);
-  const cold = normalizeAiNumbers(parsed.cold, hot);
+function tally(counts, number, recent) {
+  const stats = counts.get(number) || { count: 0, recent: 0 };
+  stats.count += 1;
+  stats.recent += recent;
+  counts.set(number, stats);
+}
 
-  if (prediction.length < 5 || hot.length < 5 || cold.length < 5 || sameSet(prediction, hot) || sameSet(prediction, cold)) {
-    throw new Error("GPT 539 analysis returned incomplete numbers.");
-  }
-
-  return {
-    prediction,
-    hot,
-    cold,
-    summary: parsed.summary || `已分析最近 ${history.length} 期歷史資料。`,
-    source: "gpt",
-  };
+function topRank(counts) {
+  return [...counts].sort(([left, a], [right, b]) =>
+    b.count - a.count || b.recent - a.recent || left.localeCompare(right)
+  )[0];
 }
 
 function cloneAnalysis(analysis) {
   return {
     ...analysis,
-    prediction: [...analysis.prediction],
-    hot: [...analysis.hot],
-    cold: [...analysis.cold],
+    pair: [...analysis.pair],
     recentHistory: (analysis.recentHistory || []).map((record) => ({
       ...record,
       numbers: [...record.numbers],
@@ -219,13 +139,10 @@ function cloneAnalysis(analysis) {
 }
 
 function isCompleteAnalysis(value) {
-  return value
-    && Array.isArray(value.prediction)
-    && value.prediction.length === 5
-    && Array.isArray(value.hot)
-    && value.hot.length === 5
-    && Array.isArray(value.cold)
-    && value.cold.length === 5;
+  return value?.source === "history"
+    && Array.isArray(value.pair) && value.pair.length === 2
+    && /^\d{2}$/.test(value.single)
+    && value.historyCount >= MIN_HISTORY;
 }
 
 async function loadPersistedAnalysis(cacheKey) {
@@ -255,48 +172,21 @@ async function persistAnalysis(cacheKey, analysis) {
   if (error) console.error("[539 AI] persisted analysis write failed:", error.message);
 }
 
-async function computeAnalysis(cacheKey, offset) {
+async function computeAnalysis(cacheKey) {
   const history = await loadHistory();
-  if (!history.length) {
-    return {
-      date: formatDate(targetDate()),
-      prediction: [],
-      hot: [],
-      cold: [],
-      recentHistory: [],
-      summary: "目前尚未匯入可分析的歷史開獎資料。",
-      source: "missing-history",
-      updatedAt: taiwanNowText(),
-    };
-  }
-
-  let result;
-  try {
-    result = await gptAnalysis(history, cacheKey);
-  } catch (error) {
-    console.error("[539 AI] GPT analysis fallback:", error.message);
-    result = statisticalAnalysis(history, cacheKey);
-  }
-
-  if (sameSet(result.prediction, result.hot) || sameSet(result.prediction, result.cold)) {
-    result = statisticalAnalysis(history, `${offset}:mixed`);
-  }
-
   const analysis = {
-    date: formatDate(targetDate()),
-    ...result,
-    recentHistory: history.slice(0, 3).map((record) => ({
-      date: record.date,
-      numbers: [...record.numbers],
-    })),
+    date: formatDate(new Date(cacheKey + "T12:00:00Z")),
+    ...statisticalAnalysis(history, cacheKey),
     updatedAt: taiwanNowText(),
   };
-  analysisCache.set(cacheKey, analysis);
-  await persistAnalysis(cacheKey, analysis);
+  if (isCompleteAnalysis(analysis)) {
+    analysisCache.set(cacheKey, analysis);
+    await persistAnalysis(cacheKey, analysis);
+  }
   return analysis;
 }
 
-async function buildAnalysis(offset) {
+async function buildAnalysis() {
   const cacheKey = dateKey(targetDate());
   const cached = analysisCache.get(cacheKey);
   if (cached) return cloneAnalysis(cached);
@@ -309,7 +199,7 @@ async function buildAnalysis(offset) {
 
   let pending = analysisInFlight.get(cacheKey);
   if (!pending) {
-    pending = computeAnalysis(cacheKey, offset).finally(() => analysisInFlight.delete(cacheKey));
+    pending = computeAnalysis(cacheKey).finally(() => analysisInFlight.delete(cacheKey));
     analysisInFlight.set(cacheKey, pending);
   }
   return cloneAnalysis(await pending);
@@ -318,6 +208,6 @@ async function buildAnalysis(offset) {
 module.exports = {
   targetDate,
   formatDate,
-  deriveSet,
+  statisticalAnalysis,
   buildAnalysis,
 };

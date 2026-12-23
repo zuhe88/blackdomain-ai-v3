@@ -1871,11 +1871,11 @@ async function main() {
       throw new Error(`MB relay userscript is missing supported host: ${expected}`);
     }
   }
-  for (const expected of ["baccaratResultCard", "本房牌路統計", "baccaratPerformance", "有效命中率", "valueBefore(section,\"命中\")", "valueBefore(section,\"觀望\")", "vipResultCard", "VIP會員權限", "會員權限總覽", "剩餘時間", "lottery539ResultCard", "近期開獎紀錄", "AI抓牌", "lottery539-ai-lock", "重新分析|重新推薦", "actionMarkup(fixedActions)", "roomStatsFromTexts", "texts.slice(sectionIndex+1)", "texts:rawTexts", "routeForCommand", "首頁:\"/portal/\"", "返回首頁:\"/portal/\"", "mbResultCard", "messageBelongsToActiveOperation", "enforceScope:true", "renderAnalysis", "routeRevision", "/recommend", "/analyze"]) {
+  for (const expected of ["baccaratResultCard", "本房牌路統計", "baccaratPerformance", "有效命中率", "valueBefore(section,\"命中\")", "valueBefore(section,\"觀望\")", "vipResultCard", "VIP會員權限", "會員權限總覽", "剩餘時間", "lottery539ResultCard", "近期開獎紀錄", "推薦 2 星號碼", "座車單號", "lottery539-ai-lock", "重新分析|重新推薦", "actionMarkup(fixedActions)", "roomStatsFromTexts", "texts.slice(sectionIndex+1)", "texts:rawTexts", "routeForCommand", "首頁:\"/portal/\"", "返回首頁:\"/portal/\"", "mbResultCard", "messageBelongsToActiveOperation", "enforceScope:true", "renderAnalysis", "routeRevision", "/recommend", "/analyze"]) {
     if (!webPortalAppSource.includes(expected)) throw new Error(`Web portal state isolation is missing: ${expected}`);
   }
   const lottery539ServiceSource = fs.readFileSync(path.join(__dirname, "..", "modules", "lottery539", "service.js"), "utf8");
-  for (const expected of ["analysisCache", "analysisInFlight", "computeAnalysis(cacheKey, offset)", "cloneAnalysis(await pending)", "recentHistory: history.slice(0, 3)"]) {
+  for (const expected of ["analysisCache", "analysisInFlight", "computeAnalysis(cacheKey)", "cloneAnalysis(await pending)", "recentHistory: draws.slice(0, 3)"]) {
     if (!lottery539ServiceSource.includes(expected)) throw new Error(`539 same-draw result lock is missing: ${expected}`);
   }
   const lottery539RepositorySource = fs.readFileSync(path.join(__dirname, "..", "modules", "lottery539", "repository.js"), "utf8");
