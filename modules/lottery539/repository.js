@@ -76,12 +76,12 @@ function parsePilioHtml(html) {
   return records;
 }
 
-async function fetchPilioHistory() {
+async function fetchPilioHistory(url = PILIO_HISTORY_URL) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
 
   try {
-    const response = await fetch(PILIO_HISTORY_URL, {
+    const response = await fetch(url, {
       headers: {
         "User-Agent": "BLACKDOMAIN-AI/3.0",
         Accept: "text/html,application/xhtml+xml",
@@ -103,7 +103,11 @@ async function loadHistory() {
   if (historyCache.data.length && Date.now() < historyCache.expiresAt) return historyCache.data;
 
   try {
-    const records = await fetchPilioHistory();
+    const pages = await Promise.allSettled([1, 2, 3, 4].map(page => fetchPilioHistory(
+      page === 1 ? PILIO_HISTORY_URL : PILIO_HISTORY_URL + "?indexpage=" + page + "&orderby=new"
+    )));
+    if (pages[0].status === "rejected") throw pages[0].reason;
+    const records = pages.flatMap(page => page.status === "fulfilled" ? page.value : []);
     historyCache = { data: records, expiresAt: Date.now() + CACHE_TTL_MS };
     return records;
   } catch (error) {

@@ -31,7 +31,7 @@ function menuFlex() {
     quickReply: menuQuickReply(),
     footer: "BLACKDOMAIN 539 AI",
     contents: [
-      card("🔥 AI今日預測", "近期連開與號碼推薦", "AI今日預測"),
+      card("🔥 AI今日預測", "近期連開、聯開與歷史選號", "AI今日預測"),
       card("🏠 返回首頁", "回到 BLACKDOMAIN AI 首頁", "首頁"),
     ],
   });
@@ -55,6 +55,7 @@ function numberPanel(label, numbers, hint, featured = false) {
 function predictionPanel(analysis) {
   const patternText = { size: "xs", color: COLORS.muted, wrap: true };
   const streaks = analysis.streaks.map(item => item.number + "（連 " + item.streak + " 期）").join("、");
+  const jointPairs = analysis.jointPairs.map(item => item.numbers.join("＋") + "（同開 " + item.count + " 期）").join("、");
   return {
     type: "box",
     layout: "vertical",
@@ -94,12 +95,17 @@ function predictionPanel(analysis) {
         ],
       },
       numberPanel("推薦 2 星號碼", analysis.pair.join("  "), "兩碼同時開出"),
-      numberPanel("推薦 5 碼", analysis.five.join("  "),
-        analysis.five.length < 5 ? "符合連開條件 " + analysis.five.length + " 碼" : "近期連開前 5 名"),
+      numberPanel("推薦 5 碼", analysis.five.join("  "), "歷史頻率搭配近期連開"),
       numberPanel("三期內可用", analysis.threeDrawPicks.join("  "), analysis.threeDrawDates.join("、")),
       text("近 5 期連開", { size: "xs", weight: "bold", color: COLORS.gold }),
       text((analysis.recentDrawCount < 5 ? "近 5 期有 " + analysis.recentDrawCount + " 期資料｜" : "")
         + (streaks || "未見號碼連續開出"), patternText),
+      text("近 5 期聯開", { size: "xs", weight: "bold", color: COLORS.gold }),
+      text(jointPairs || "沒有重複同開的號碼組合", patternText),
+      text("歷史樣本", { size: "xs", weight: "bold", color: COLORS.gold }),
+      text(analysis.historyCount < 20
+        ? "只有 " + analysis.historyCount + " 期有效資料，至少需要 20 期。"
+        : "採用近 " + analysis.historyCount + " 期，分別依各區命中條件排名。", patternText),
     ],
   };
 }

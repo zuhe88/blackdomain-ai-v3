@@ -95,7 +95,7 @@ function lotteryMenuFlex() {
         }),
         gameCard({
           title: "今彩539",
-          subtitle: "近期連開與號碼推薦",
+          subtitle: "近期連開、聯開與歷史選號",
           image: "lottery539-hd.webp",
           actionText: "539",
         }),

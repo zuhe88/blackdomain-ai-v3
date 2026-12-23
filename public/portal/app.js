@@ -530,7 +530,8 @@ function lottery539ResultCard(data,actions){
   ];
   const picks=groups.map(({label,hint,value,style})=>`<section class="lottery539-pick${style}"><h3>${label}</h3><div class="lottery539-pick-numbers">${lottery539NumberChips(value,"prediction")}</div><small>${escapeHtml(hint)}</small></section>`).join("");
   const streakLabel=texts.includes("近 5 期連開")?"近 5 期連開":"近期連開";
-  const evidence=`<small><b>${streakLabel}</b> ${escapeHtml(valueAfter(texts,streakLabel,""))}</small>`;
+  const evidence=[streakLabel,"近 5 期聯開","歷史樣本"].filter(label=>texts.includes(label))
+    .map(label=>`<small><b>${label}</b> ${escapeHtml(valueAfter(texts,label))}</small>`).join("");
   const updated=texts.find(text=>text.startsWith("最後更新 "))?.slice(5)||"—";
   const history=lottery539History(texts);
   const fixedActions=actions.filter(action=>!/(重新分析|重新推薦)/.test(String(action.text||action.label||"")));
