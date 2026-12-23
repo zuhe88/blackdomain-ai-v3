@@ -3,9 +3,8 @@ const supabase = require("../../services/supabase");
 
 const analysisCache = new Map();
 const analysisInFlight = new Map();
-const ANALYSIS_KEY_PREFIX = "lottery539:analysis:recent-pattern-v1:";
+const ANALYSIS_KEY_PREFIX = "lottery539:analysis:recent-streak-v1:";
 const RECENT_DRAW_COUNT = 5;
-const SAME_WEEKDAY_WEIGHT = 2;
 
 function taiwanParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat("zh-TW", {
@@ -102,15 +101,9 @@ function longestRun(results) {
   return longest;
 }
 
-function scorePattern(sameWeekday, streak) {
-  return Number(sameWeekday) * SAME_WEEKDAY_WEIGHT + Math.max(streak - 1, 0);
-}
-
 function trendAnalysis(history, cacheKey) {
   const byDate = historyBefore(history, cacheKey);
   const target = new Date(cacheKey + "T12:00:00Z");
-  const lastWeekDate = addDrawDateDays(target, -7);
-  const lastWeek = byDate.get(dateKey(lastWeekDate));
   const recent = [];
   let drawDate = target;
   for (let index = 0; index < RECENT_DRAW_COUNT; index += 1) {
@@ -118,57 +111,51 @@ function trendAnalysis(history, cacheKey) {
     recent.push(byDate.get(dateKey(drawDate)));
   }
   const draws = recent.filter(Boolean);
-  const lastWeekNumbers = lastWeek?.numbers || [];
-  const lastWeekSet = new Set(lastWeekNumbers);
   const recentSets = recent.map(record => new Set(record?.numbers));
-  const observed = new Set([...lastWeekNumbers, ...draws.flatMap(record => record.numbers)]);
-  const indicators = [...observed].sort().map(number => {
-    const streak = longestRun(recentSets.map(draw => draw.has(number)));
-    return { number, streak, score: scorePattern(lastWeekSet.has(number), streak) };
-  });
-  const candidates = indicators.filter(item => item.score > 0);
-  const ranked = [...candidates].sort((a, b) => b.score - a.score || b.streak - a.streak);
+  const observed = new Set(draws.flatMap(record => record.numbers));
+  const ranked = [...observed].map(number => ({
+    number,
+    streak: longestRun(recentSets.map(draw => draw.has(number))),
+  })).filter(item => item.streak >= 2)
+    .sort((a, b) => b.streak - a.streak || a.number.localeCompare(b.number));
   const secondDraw = nextAvailableDrawDate(addDrawDateDays(target, 1));
   const thirdDraw = nextAvailableDrawDate(addDrawDateDays(secondDraw, 1));
-  const groups = rankGroups(candidates, lastWeekSet, recentSets);
+  const groups = rankGroups([...ranked].sort((a, b) => a.number.localeCompare(b.number)), recentSets);
   return {
-    lastWeekDate: formatDate(lastWeekDate),
-    lastWeekNumbers,
-    streaks: indicators.filter(item => item.streak > 1).sort((a, b) => b.streak - a.streak)
-      .map(({ number, streak }) => ({ number, streak })),
+    streaks: ranked,
     recentDrawCount: draws.length,
     recentHistory: draws.slice(0, 3),
     pair: groups.pair?.numbers || [],
     single: ranked[0]?.number || "",
-    five: ranked.length >= 5 ? ranked.slice(0, 5).map(item => item.number) : [],
-    threeDrawPicks: ranked.length >= 3 ? ranked.slice(0, 3).map(item => item.number) : [],
+    five: ranked.slice(0, 5).map(item => item.number),
+    threeDrawPicks: ranked.slice(0, 3).map(item => item.number),
     threeDrawDates: [target, secondDraw, thirdDraw].map(formatDate),
     twoOfOne: groups.two?.numbers || [],
     threeOfOne: groups.three?.numbers || [],
   };
 }
 
-function rankGroups(candidates, lastWeek, recent) {
+function rankGroups(candidates, recent) {
   const result = {};
   candidates.forEach((first, index) => {
     for (const [offset, second] of candidates.slice(index + 1).entries()) {
       const pair = [first, second];
-      result.pair = betterGroup(result.pair, pair, 2, lastWeek, recent);
-      result.two = betterGroup(result.two, pair, 1, lastWeek, recent);
+      result.pair = betterGroup(result.pair, pair, 2, recent);
+      result.two = betterGroup(result.two, pair, 1, recent);
       for (const third of candidates.slice(index + offset + 2)) {
-        result.three = betterGroup(result.three, [...pair, third], 1, lastWeek, recent);
+        result.three = betterGroup(result.three, [...pair, third], 1, recent);
       }
     }
   });
   return result;
 }
 
-function betterGroup(best, members, requiredHits, lastWeek, recent) {
+function betterGroup(best, members, requiredHits, recent) {
   const numbers = members.map(item => item.number);
   const hits = draw => numbers.filter(number => draw.has(number)).length === requiredHits;
   const streak = longestRun(recent.map(hits));
-  const groupScore = scorePattern(hits(lastWeek), streak);
-  const memberScore = members.reduce((score, item) => score + item.score, 0);
+  const groupScore = Math.max(streak - 1, 0);
+  const memberScore = members.reduce((score, item) => score + item.streak, 0);
   // Prefer evidence for the whole group, then the strength of its individual numbers.
   return !best || groupScore > best.groupScore || (groupScore === best.groupScore && memberScore > best.memberScore)
     ? { numbers, groupScore, memberScore }
@@ -178,7 +165,6 @@ function betterGroup(best, members, requiredHits, lastWeek, recent) {
 function cloneAnalysis(analysis) {
   return {
     ...analysis,
-    lastWeekNumbers: [...analysis.lastWeekNumbers],
     streaks: analysis.streaks.map(item => ({ ...item })),
     pair: [...analysis.pair],
     five: [...analysis.five],
@@ -194,13 +180,13 @@ function cloneAnalysis(analysis) {
 }
 
 function isCompleteAnalysis(value) {
-  return value?.lastWeekNumbers?.length === 5
-    && value.recentDrawCount === RECENT_DRAW_COUNT
-    && value.pair?.length === 2
-    && value.twoOfOne?.length === 2
-    && value.threeOfOne?.length === 3
-    && value.five?.length === 5
-    && value.threeDrawPicks?.length === 3
+  return value?.recentDrawCount === RECENT_DRAW_COUNT
+    && Array.isArray(value.streaks)
+    && Array.isArray(value.pair)
+    && Array.isArray(value.twoOfOne)
+    && Array.isArray(value.threeOfOne)
+    && Array.isArray(value.five)
+    && Array.isArray(value.threeDrawPicks)
     && value.threeDrawDates?.length === 3;
 }
 
