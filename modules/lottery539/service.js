@@ -3,7 +3,7 @@ const supabase = require("../../services/supabase");
 
 const analysisCache = new Map();
 const analysisInFlight = new Map();
-const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v1:";
+const ANALYSIS_KEY_PREFIX = "lottery539:analysis:rank-v2:";
 const HISTORY_WINDOW = 60;
 const MIN_HISTORY = 20;
 
@@ -94,7 +94,7 @@ function statisticalAnalysis(history, cacheKey) {
     recentHistory: draws.slice(0, 3),
   };
   if (draws.length < MIN_HISTORY) {
-    return { ...shared, pair: [], single: "", pairCount: 0, singleCount: 0, source: "missing-history" };
+    return { ...shared, pair: [], single: "", twoOfOne: [], threeOfOne: [], source: "missing-history" };
   }
 
   const singles = new Map();
@@ -109,9 +109,48 @@ function statisticalAnalysis(history, cacheKey) {
   });
   const [single, singleStats] = topRank(singles);
   const [pair, pairStats] = topRank(pairs);
+  const { two, three } = bestCoverage([...singles.keys()].sort(), draws);
   return {
-    ...shared, pair: pair.split(" "), single, pairCount: pairStats.count, singleCount: singleStats.count, source: "history",
+    ...shared,
+    pair: pair.split(" "),
+    single,
+    twoOfOne: two.numbers,
+    threeOfOne: three.numbers,
+    pairCount: pairStats.count,
+    singleCount: singleStats.count,
+    twoOfOneCount: two.count,
+    threeOfOneCount: three.count,
+    source: "history",
   };
+}
+
+function bestCoverage(numbers, draws) {
+  const drawnNumbers = draws.map(draw => new Set(draw.numbers));
+  let two = { count: -1, recent: 0 };
+  let three = two;
+  for (let first = 0; first < numbers.length - 1; first += 1) {
+    for (let second = first + 1; second < numbers.length; second += 1) {
+      const pair = [numbers[first], numbers[second]];
+      two = withBetterCoverage(two, pair, drawnNumbers);
+      for (const third of numbers.slice(second + 1)) {
+        three = withBetterCoverage(three, [...pair, third], drawnNumbers);
+      }
+    }
+  }
+  return { two, three };
+}
+
+function withBetterCoverage(best, numbers, draws) {
+  let count = 0;
+  let recent = 0;
+  draws.forEach((draw, index) => {
+    if (!numbers.some(number => draw.has(number))) return;
+    count += 1;
+    if (index < 15) recent += 1;
+  });
+  return count > best.count || (count === best.count && recent > best.recent)
+    ? { count, recent, numbers }
+    : best;
 }
 
 function tally(counts, number, recent) {
@@ -131,6 +170,8 @@ function cloneAnalysis(analysis) {
   return {
     ...analysis,
     pair: [...analysis.pair],
+    twoOfOne: [...analysis.twoOfOne],
+    threeOfOne: [...analysis.threeOfOne],
     recentHistory: (analysis.recentHistory || []).map((record) => ({
       ...record,
       numbers: [...record.numbers],
@@ -141,6 +182,8 @@ function cloneAnalysis(analysis) {
 function isCompleteAnalysis(value) {
   return value?.source === "history"
     && Array.isArray(value.pair) && value.pair.length === 2
+    && Array.isArray(value.twoOfOne) && value.twoOfOne.length === 2
+    && Array.isArray(value.threeOfOne) && value.threeOfOne.length === 3
     && /^\d{2}$/.test(value.single)
     && value.historyCount >= MIN_HISTORY;
 }

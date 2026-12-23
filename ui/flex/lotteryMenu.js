@@ -95,7 +95,7 @@ function lotteryMenuFlex() {
         }),
         gameCard({
           title: "今彩539",
-          subtitle: "歷史 2 星組合與座車單號",
+          subtitle: "孤支、二中一、三中一與 2 星",
           image: "lottery539-hd.webp",
           actionText: "539",
         }),

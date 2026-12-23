@@ -31,10 +31,25 @@ function menuFlex() {
     quickReply: menuQuickReply(),
     footer: "BLACKDOMAIN 539 AI",
     contents: [
-      card("🔥 AI今日預測", "依歷史開獎整理 2 星組合與座車單號", "AI今日預測"),
+      card("🔥 AI今日預測", "孤支、二中一、三中一與 2 星", "AI今日預測"),
       card("🏠 返回首頁", "回到 BLACKDOMAIN AI 首頁", "首頁"),
     ],
   });
+}
+
+function numberPanel(label, numbers, hint, featured = false) {
+  return {
+    type: "box", layout: "vertical", flex: 1, spacing: "xs", paddingAll: "10px",
+    cornerRadius: "12px", backgroundColor: featured ? "#30271B" : "#22252D",
+    contents: [
+      text(label, { size: "sm", weight: "bold", color: COLORS.gold, align: "center" }),
+      text(numbers || "資料不足", {
+        size: featured ? "3xl" : "xl", weight: "bold", color: COLORS.white,
+        align: "center", adjustMode: "shrink-to-fit", wrap: false,
+      }),
+      text(hint, { size: "xxs", color: COLORS.muted, align: "center" }),
+    ],
+  };
 }
 
 function predictionPanel(analysis, hasHistory) {
@@ -68,20 +83,19 @@ function predictionPanel(analysis, hasHistory) {
           },
         ],
       },
-      text("推薦 2 星號碼", { size: "sm", weight: "bold", color: COLORS.gold, align: "center" }),
-      text(hasHistory ? analysis.pair.join("  ") : "資料不足", {
-        size: hasHistory ? "xxl" : "xl",
-        weight: "bold",
-        color: COLORS.white,
-        align: "center",
-        adjustMode: "shrink-to-fit",
-        wrap: false,
-      }),
-      text("座車單號", { size: "sm", weight: "bold", color: COLORS.gold, align: "center" }),
-      text(hasHistory ? analysis.single : "資料不足", { size: "xxl", weight: "bold", color: COLORS.white, align: "center" }),
+      numberPanel("孤支", analysis.single, "單號", true),
+      {
+        type: "box", layout: "horizontal", spacing: "sm",
+        contents: [
+          numberPanel("二中一", analysis.twoOfOne.join("  "), "至少開出一碼"),
+          numberPanel("三中一", analysis.threeOfOne.join("  "), "至少開出一碼"),
+        ],
+      },
+      numberPanel("推薦 2 星號碼", analysis.pair.join("  "), "兩碼同時開出"),
       text("歷史統計", { size: "xs", weight: "bold", color: COLORS.gold }),
       text(hasHistory
-        ? "近 " + analysis.historyCount + " 期｜2 星同開 " + analysis.pairCount + " 期｜單號開出 " + analysis.singleCount + " 期"
+        ? "近 " + analysis.historyCount + " 期｜孤支 " + analysis.singleCount + " 期｜二中一 " + analysis.twoOfOneCount
+          + " 期｜三中一 " + analysis.threeOfOneCount + " 期｜2 星同開 " + analysis.pairCount + " 期"
         : "有效歷史開獎需至少 20 期，目前 " + analysis.historyCount + " 期。", {
         size: "xxs",
         color: COLORS.muted,
@@ -159,6 +173,8 @@ async function handle539Message(event) {
     date: analysis.date,
     pair: analysis.pair,
     single: analysis.single,
+    twoOfOne: analysis.twoOfOne,
+    threeOfOne: analysis.threeOfOne,
     lastUpdated: Date.now(),
   });
   return reply(event.replyToken, analysisFlex("AI今日預測", analysis));

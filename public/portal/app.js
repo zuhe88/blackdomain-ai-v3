@@ -515,13 +515,20 @@ function lottery539NumberChips(value,className=""){return String(value||"").spli
 function lottery539ResultCard(data,actions){
   const texts=data.texts.map(String).map(text=>text.trim()).filter(Boolean);
   const date=valueAfter(texts,"預測日期","—");
-  const pair=valueAfter(texts,"推薦 2 星號碼","資料不足");
-  const single=valueAfter(texts,"座車單號","資料不足");
+  const groups=[
+    {label:"孤支",hint:"單號",value:valueAfter(texts,"孤支",valueAfter(texts,"座車單號","資料不足")),style:" lone-pick"},
+    ...(texts.includes("二中一") && texts.includes("三中一") ? [
+      {label:"二中一",hint:"至少開出一碼",value:valueAfter(texts,"二中一"),style:""},
+      {label:"三中一",hint:"至少開出一碼",value:valueAfter(texts,"三中一"),style:""},
+    ] : []),
+    {label:"推薦 2 星號碼",hint:"兩碼同時開出",value:valueAfter(texts,"推薦 2 星號碼"),style:" pair-pick"},
+  ];
+  const picks=groups.map(({label,hint,value,style})=>`<section class="lottery539-pick${style}"><h3>${label}</h3><div class="lottery539-pick-numbers">${lottery539NumberChips(value,"prediction")}</div><small>${hint}</small></section>`).join("");
   const stats=valueAfter(texts,"歷史統計","");
   const updated=texts.find(text=>text.startsWith("最後更新 "))?.slice(5)||"—";
   const history=lottery539History(texts);
   const fixedActions=actions.filter(action=>!/(重新分析|重新推薦)/.test(String(action.text||action.label||"")));
-  return `<article class="result-card lottery539-result-card"><header class="lottery539-head"><div><p>今彩 539</p><h2>今彩 539 推薦</h2></div><span class="lottery539-ai-lock">歷史統計</span></header><section class="lottery539-prediction"><span>預測日期 ${escapeHtml(date)}</span><strong>推薦 2 星號碼</strong><div>${lottery539NumberChips(pair,"prediction")}</div><strong>座車單號</strong><div>${lottery539NumberChips(single,"prediction")}</div><small>${escapeHtml(stats)}</small></section>${history.length?`<section class="lottery539-history"><div><b>近期開獎紀錄</b></div>${history.map(record=>`<article><span>${escapeHtml(record.date)}</span><div>${record.numbers.map(number=>`<i>${escapeHtml(number)}</i>`).join("")}</div></article>`).join("")}</section>`:""}<div class="vip-updated">最後更新 ${escapeHtml(updated)}<br>歷史出現次數僅供參考。每期獨立開獎。</div>${actionMarkup(fixedActions)}</article>`;
+  return `<article class="result-card lottery539-result-card"><header class="lottery539-head"><div><p>今彩 539</p><h2>今彩 539 推薦</h2></div><span class="lottery539-ai-lock">歷史統計</span></header><section class="lottery539-prediction"><span>預測日期 ${escapeHtml(date)}</span><div class="lottery539-pick-grid">${picks}</div><small>${escapeHtml(stats)}</small></section>${history.length?`<section class="lottery539-history"><div><b>近期開獎紀錄</b></div>${history.map(record=>`<article><span>${escapeHtml(record.date)}</span><div>${record.numbers.map(number=>`<i>${escapeHtml(number)}</i>`).join("")}</div></article>`).join("")}</section>`:""}<div class="vip-updated">最後更新 ${escapeHtml(updated)}<br>歷史出現次數僅供參考。每期獨立開獎。</div>${actionMarkup(fixedActions)}</article>`;
 }
 function mbRankPicks(texts,label,pickCount){const recommendationIndex=texts.findIndex(text=>/期 AI推薦$/.test(text));const start=texts.findIndex((text,index)=>index>recommendationIndex&&text===`${label}推薦`);if(start<0)return[];const end=texts.findIndex((text,index)=>index>start&&/^(?:冠軍|亞軍|季軍)推薦$/.test(text));const limit=Math.max(3,Math.min(6,Number(pickCount)||Number(mbSelection.count)||6));return [...new Set(texts.slice(start+1,end<0?texts.length:end).filter(value=>/^(?:10|[1-9])$/.test(value)))].slice(0,limit);}
 function mbNumberChips(numbers){return numbers.map(number=>`<i data-number="${number}">${number}</i>`).join("");}
