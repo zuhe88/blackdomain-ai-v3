@@ -1,6 +1,6 @@
 const EventEmitter = require("events");
 const { decodeBase64Frame } = require("./dgProto");
-const { DG_ROOMS } = require("./constants");
+const { normalizeRoom, validateRoom } = require("./utils");
 
 const ALLOWED_COMMANDS = new Set([2, 27, 207, 1002, 1004, 1005]);
 
@@ -26,7 +26,7 @@ function createRoadSource({ platform, rooms, roomPattern, freshnessSetting, defa
 
   function roomFromName(value) {
     const match = String(value || "").toUpperCase().match(roomPattern);
-    return match ? match[1] : null;
+    return match ? normalizeRoom(platform, match[1]) : null;
   }
 
   function roadResult(value) {
@@ -717,8 +717,8 @@ function createRoadSource({ platform, rooms, roomPattern, freshnessSetting, defa
 module.exports = {
   ...createRoadSource({
     platform: "DG",
-    rooms: DG_ROOMS,
-    roomPattern: /\b(RB\d{2}|S\d{2})\b/,
+    roomPattern: /(?:^|[^A-Z0-9])((?:EB|S)[ -]?\d{1,2})(?![A-Z0-9])/,
+    roomAllowed: room => validateRoom("DG", room),
     freshnessSetting: "DG_DATA_FRESHNESS_MS",
     defaultFreshnessMs: 15000,
   }),

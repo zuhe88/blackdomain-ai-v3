@@ -459,7 +459,7 @@ function dgSnapshotFrame() {
     protobufBytesField(10, "65#1#0#0"),
     protobufBytesField(10, "66#5#0#0"),
     protobufBytesField(10, "67#9#0#0"),
-    protobufBytesField(13, "自營桌 RB01"),
+    protobufBytesField(13, "自營桌 EB01"),
     protobufVarintField(18, 1),
   ]);
   return Buffer.concat([
@@ -517,7 +517,7 @@ async function main() {
 
   dgSource.resetForTest();
   if (!dgSource.ingestFrame(dgSnapshotFrame())) throw new Error("DG protobuf snapshot must be accepted");
-  const dgTable = dgSource.getTableByRoom("RB01");
+  const dgTable = dgSource.getTableByRoom("EB01");
   if (!dgTable || dgTable.tableId !== 0 || dgTable.history.length !== 3) {
     throw new Error("DG table snapshot was not decoded correctly");
   }
@@ -525,8 +525,8 @@ async function main() {
     throw new Error("DG baccarat road results were not normalized correctly");
   }
   if (
-    !dgSource.isRoomFresh("RB01", Date.now(), 15_000)
-    || dgSource.isRoomFresh("RB01", Date.now() + 16_000, 15_000)
+    !dgSource.isRoomFresh("EB01", Date.now(), 15_000)
+    || dgSource.isRoomFresh("EB01", Date.now() + 16_000, 15_000)
   ) {
     throw new Error("DG freshness guard must reject expired table snapshots");
   }
@@ -777,11 +777,11 @@ async function main() {
   }
   let firstRoundEvent = null;
   const stopFirstRoundListener = dgSource.onResult((result) => {
-    if (result.room === "RB02") firstRoundEvent = result;
+    if (result.room === "EB02") firstRoundEvent = result;
   });
   dgSource.ingestMessage({
     cmd: 27,
-    table: [{ tableId: 2, tableName: "RB02", shoeId: 1, roads: [] }],
+    table: [{ tableId: 2, tableName: "EB02", shoeId: 1, roads: [] }],
   });
   dgSource.ingestMessage({ cmd: 1004, tableId: 2, list: ["#5#0#8"] });
   stopFirstRoundListener();
@@ -796,11 +796,11 @@ async function main() {
   }
   const dgOrderingEvents = [];
   const stopDgOrderingListener = dgSource.onResult((result) => {
-    if (result.room === "RB03") dgOrderingEvents.push(result);
+    if (result.room === "EB03") dgOrderingEvents.push(result);
   });
   dgSource.ingestMessage({
     cmd: 27,
-    table: [{ tableId: 3, tableName: "RB03", shoeId: 44, roads: [] }],
+    table: [{ tableId: 3, tableName: "EB03", shoeId: 44, roads: [] }],
   });
   dgSource.ingestMessage({ cmd: 1004, tableId: 3, list: ["#1#0#0"] });
   dgSource.ingestMessage({ cmd: 1004, tableId: 3, list: ["#1#0#0"] });
@@ -821,7 +821,7 @@ async function main() {
     || dgOrderingEvents[1].isContinuous !== false
     || dgOrderingEvents[1].resyncReason !== "round_gap"
     || dgOrderingEvents[1].history.length !== 3
-    || dgSource.getTableByRoom("RB03")?.history.length !== 3
+    || dgSource.getTableByRoom("EB03")?.history.length !== 3
   ) {
     throw new Error("DG source must suppress duplicates/rollbacks and mark multi-round gaps for resync");
   }
@@ -831,13 +831,13 @@ async function main() {
   const oldDgShoe = ["莊", "閒", "莊", "莊", "閒", "閒", "莊", "閒", "莊", "閒", "莊", "閒"];
   const dgImplicitResetEvents = [];
   const stopDgImplicitResetListener = dgSource.onResult((result) => {
-    if (result.room === "RB04") dgImplicitResetEvents.push(result);
+    if (result.room === "EB04") dgImplicitResetEvents.push(result);
   });
   dgSource.ingestMessage({
     cmd: 27,
     table: [{
       tableId: 41,
-      tableName: "RB04",
+      tableName: "EB04",
       playId: 12,
       roads: dgRoad(oldDgShoe),
     }],
@@ -861,17 +861,17 @@ async function main() {
     rejectedDelayedDgShoe !== false
     || dgImplicitResetEvent?.resyncReason !== "shoe_changed"
     || dgImplicitResetEvent?.isContinuous !== false
-    || dgSource.getTableByRoom("RB04")?.history.length !== 2
+    || dgSource.getTableByRoom("EB04")?.history.length !== 2
   ) {
     throw new Error("DG implicit matching-prefix shoe resets must reject delayed old-shoe snapshots");
   }
   const dgCorrectionEvents = [];
   const stopDgCorrectionListener = dgSource.onResult((result) => {
-    if (result.room === "RB05" || result.room === "RB06") dgCorrectionEvents.push(result);
+    if (result.room === "EB05" || result.room === "EB06") dgCorrectionEvents.push(result);
   });
   dgSource.ingestMessage({
     cmd: 27,
-    table: [{ tableId: 42, tableName: "RB05", roads: dgRoad(["莊", "閒"]) }],
+    table: [{ tableId: 42, tableName: "EB05", roads: dgRoad(["莊", "閒"]) }],
   });
   dgSource.ingestMessage({
     cmd: 1004,
@@ -880,7 +880,7 @@ async function main() {
   });
   dgSource.ingestMessage({
     cmd: 27,
-    table: [{ tableId: 43, tableName: "RB06", roads: dgRoad(["莊", "莊"]) }],
+    table: [{ tableId: 43, tableName: "EB06", roads: dgRoad(["莊", "莊"]) }],
   });
   dgSource.ingestMessage({
     cmd: 1004,
@@ -902,7 +902,7 @@ async function main() {
     cmd: 27,
     table: [{
       tableId: 44,
-      tableName: "RB07",
+      tableName: "EB07",
       shoeId: 100,
       roads: dgRoad(["莊", "閒"]),
     }],
@@ -911,7 +911,7 @@ async function main() {
     cmd: 1002,
     table: [{
       tableId: 44,
-      tableName: "RB07",
+      tableName: "EB07",
       shoeId: 101,
       roads: dgRoad(["閒"]),
     }],
@@ -920,14 +920,14 @@ async function main() {
     cmd: 1002,
     table: [{
       tableId: 44,
-      tableName: "RB07",
+      tableName: "EB07",
       shoeId: 100,
       roads: dgRoad(["莊", "閒", "莊"]),
     }],
   });
   if (
     rejectedRetiredDgId !== false
-    || String(dgSource.getTableByRoom("RB07")?.explicitShoeId) !== "101"
+    || String(dgSource.getTableByRoom("EB07")?.explicitShoeId) !== "101"
   ) {
     throw new Error("DG delayed retired explicit shoe IDs must be rejected");
   }
@@ -1051,9 +1051,9 @@ async function main() {
   }
   dgSource.ingestMessage({
     cmd: 1002,
-    table: [{ tableId: 2, tableName: "RB02", shoeId: 2, roads: [] }],
+    table: [{ tableId: 2, tableName: "EB02", shoeId: 2, roads: [] }],
   });
-  if (dgSource.getTableByRoom("RB02")?.history.length !== 0) {
+  if (dgSource.getTableByRoom("EB02")?.history.length !== 0) {
     throw new Error("DG new shoe must clear the previous shoe road history");
   }
   for (const [tableId, tableName] of [
@@ -1152,7 +1152,7 @@ async function main() {
   process.env.MT_DATA_FRESHNESS_MS = "1000";
   mtSource.ingestTables([{
     table_id: 99,
-    table_name: "B01-L",
+    table_name: "B10",
     table_type: "BAC",
     shoe: "stale-recovery-shoe",
     trend: { bead_plate2: "01020102010201020102" },
@@ -1160,11 +1160,11 @@ async function main() {
   await new Promise((resolve) => setTimeout(resolve, 1100));
   if (!mtSource.ingestTables([{
     table_id: 99,
-    table_name: "B01-L",
+    table_name: "B10",
     table_type: "BAC",
     shoe: "stale-recovery-shoe",
     trend: { bead_plate2: "0201" },
-  }]) || mtSource.getTableByRoom("B01-L")?.history.length !== 2) {
+  }]) || mtSource.getTableByRoom("B10")?.history.length !== 2) {
     throw new Error("MT must rebase a stale room from the latest full table snapshot");
   }
   delete process.env.MT_DATA_FRESHNESS_MS;
@@ -1629,7 +1629,7 @@ async function main() {
   if (!webPortalSource.includes('name="robots" content="noindex,nofollow,noarchive"')) {
     throw new Error("Private member portal must be excluded from search indexing");
   }
-  for (const expected of ["app.js?v=20261224.04", "styles.css?v=20261223.02", "admin.css?v=20260907.06"]) {
+  for (const expected of ["app.js?v=20261225.01", "styles.css?v=20261223.02", "admin.css?v=20260907.06"]) {
     if (!webPortalSource.includes(expected)) throw new Error(`Website cache-busted asset is missing: ${expected}`);
   }
   for (const expected of ["etag: false", '"cache-control", "no-store, no-cache, must-revalidate"', "web.waitReply(replyToken, 20_000)", 'portalBuild: "20261114.03"', 'isAdminLineUserId(userId)', '"/api/web/admin/monitor"', '"/api/mobile/login/account"', "sessionToken: token"]) {
@@ -2480,7 +2480,7 @@ async function main() {
 
   await send("百家樂", "web-login-alias-user");
   await send("DG", "web-login-alias-user");
-  await send("RB01", "web-login-alias-user");
+  await send("EB01", "web-login-alias-user");
   const webLoginAliasValues = await sendAndTexts("網頁登入", "web-login-alias-user");
   assertIncludes(webLoginAliasValues, "網站登入連結", "Web login alias must bypass an active baccarat session");
   if (webLoginAliasValues.includes("本房自動結算中")) {
@@ -3894,7 +3894,7 @@ async function main() {
   mtSource.resetForTest();
   await send("百家樂", "user-smoke");
   values = await sendAndTexts("DG", "user-smoke");
-  assertIncludes(values, "RB01", "Baccarat rooms");
+  assertIncludes(values, "EB01", "Baccarat rooms");
   assertIncludes(values, "請選擇下方房號", "Baccarat room selection instruction");
   assertIncludes(values, "可選房號：", "Baccarat room selection must repeat the actual buttons");
   if (values.some((value) => value.includes("也可以直接輸入正確房號") || value.includes("支援手動輸入"))) {
@@ -3903,7 +3903,7 @@ async function main() {
   if (values.includes("S07")) {
     throw new Error("DG room menu must hide stale live rooms");
   }
-  await send("RB01", "user-smoke");
+  await send("EB01", "user-smoke");
   values = await sendAndTexts("自由配注", "user-smoke");
   assertIncludes(values, "本房牌路統計", "Baccarat room statistics");
   assertIncludes(values, "請核對莊、閒、和、總數是否與平台一致", "Baccarat platform verification notice");
@@ -3929,7 +3929,7 @@ async function main() {
       maxBet: 5000,
       results: { pass: 0, fail: 0, tie: 0 },
       platform: "DG",
-      room: "RB02",
+      room: "EB02",
     },
     prediction: "閒",
     bet: 3100,
@@ -4108,11 +4108,11 @@ async function main() {
   }
 
   const catchUpUser = "baccarat-catch-up-user";
-  const catchUpTable = dgSource.getTableByRoom("RB01");
+  const catchUpTable = dgSource.getTableByRoom("EB01");
   const catchUpPrevious = catchUpTable.history.at(-2);
   setBaccaratSession(catchUpUser, {
     platform: "DG",
-    room: "RB01",
+    room: "EB01",
     mode: "自由配注",
     step: "playing",
     history: catchUpTable.history.slice(0, -1).map((record) => record.result),
@@ -4142,16 +4142,16 @@ async function main() {
     cmd: 1002,
     table: [{
       tableId: 303,
-      tableName: "RB03",
+      tableName: "EB03",
       shoeId: 3030,
       roads: dgRoad(fundingStopRoad),
     }],
   });
-  const fundingStopTable = dgSource.getTableByRoom("RB03");
+  const fundingStopTable = dgSource.getTableByRoom("EB03");
   const fundingStopCursor = fundingStopTable.history.at(-1);
   setBaccaratSession(fundingStopUser, {
     platform: "DG",
-    room: "RB03",
+    room: "EB03",
     mode: "AI配注",
     capital: 1000,
     startBankroll: 1000,
@@ -4213,7 +4213,7 @@ async function main() {
   const currencyUser = "bound-user";
   await send("百家樂", currencyUser);
   await send("DG", currencyUser);
-  values = await sendAndTexts("RB03", currencyUser);
+  values = await sendAndTexts("EB03", currencyUser);
   assertIncludes(values, "請選擇幣別", "Baccarat currency choice");
   values = await sendAndTexts("美元", currencyUser);
   assertIncludes(values, "請選擇幣別", "Unsupported currency must not advance");
@@ -4239,14 +4239,14 @@ async function main() {
     cmd: 1002,
     table: [{
       tableId: 2,
-      tableName: "RB02",
+      tableName: "EB02",
       shoeId: 200,
       roads: dgRoad(repeatedRoad),
     }],
   });
   await send("百家樂", repeatedCorrectionUser);
   await send("DG", repeatedCorrectionUser);
-  await send("RB02", repeatedCorrectionUser);
+  await send("EB02", repeatedCorrectionUser);
   await send("自由配注", repeatedCorrectionUser);
   for (let round = 4; round <= 6; round += 1) {
     repeatedRoad.push("莊");
@@ -4272,7 +4272,7 @@ async function main() {
       lastLiveEventKey: repeatedSession.lastLiveEventKey,
       results: repeatedSession.results,
       audits: repeatedSession.predictionAudit,
-      table: dgSource.getTableByRoom("RB02"),
+      table: dgSource.getTableByRoom("EB02"),
     })}`);
   }
   const pushesBeforeFirstRepeatedCorrection = captured.pushes.length;
@@ -4308,7 +4308,7 @@ async function main() {
   repeatedSession = getBaccaratSession(repeatedCorrectionUser);
   const twiceCorrectedAudits = repeatedSession.predictionAudit || [];
   const latestRepeatedHistory = new Map(
-    (dgSource.getTableByRoom("RB02")?.history || [])
+    (dgSource.getTableByRoom("EB02")?.history || [])
       .map((record) => [Number(record.roundIndex), record]),
   );
   const sixthAudit = twiceCorrectedAudits
@@ -4360,7 +4360,7 @@ async function main() {
   const afterUnaffectedCorrection = getBaccaratSession(repeatedCorrectionUser);
   const unaffectedAudits = afterUnaffectedCorrection.predictionAudit || [];
   const unaffectedHistory = new Map(
-    (dgSource.getTableByRoom("RB02")?.history || [])
+    (dgSource.getTableByRoom("EB02")?.history || [])
       .map((record) => [Number(record.roundIndex), record]),
   );
   if (
@@ -4447,7 +4447,7 @@ async function main() {
   ) {
     throw new Error("Baccarat room exit must end the old room settlement session");
   }
-  await send("RB01", "user-smoke");
+  await send("EB01", "user-smoke");
   await send("自由配注", "user-smoke");
 
   values = await sendAndTexts("重新開始", "user-smoke");
@@ -4595,7 +4595,7 @@ async function main() {
   const tombstoneUser = "baccarat-tombstone-smoke";
   getBaccaratSession(tombstoneUser);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  setBaccaratSession(tombstoneUser, { platform: "DG", room: "RB01" });
+  setBaccaratSession(tombstoneUser, { platform: "DG", room: "EB01" });
   mockSupabaseControl.cancellationFailuresRemaining = 3;
   const cancellationAttemptsBefore = mockSupabaseControl.cancellationAttempts;
   const firstCancellation = resetBaccaratSession(tombstoneUser);

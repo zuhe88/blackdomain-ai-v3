@@ -41,19 +41,19 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
   app.post('/api/web/stop',(_req,res)=>res.json({ok:true}));
   app.post('/api/web/command',(req,res)=>{
     const value=req.body.text;state.commands.push(value);let messages=[];
-    if(value==='DG')messages=[baccaratRoomFlex('DG',['RB01','RB02','RB03'])];
+    if(value==='DG')messages=[baccaratRoomFlex('DG',['EB01','EB02','S03'])];
     else if(value==='歐博')messages=[flex('歐博百家樂選擇玩法',[],['一般百家樂','急速百家樂'])];
     else if(value==='一般百家樂')messages=[baccaratRoomFlex('歐博',['B601'],undefined,'一般百家樂')];
     else if(value==='急速百家樂')messages=[baccaratRoomFlex('歐博',['Q702','Q501'],undefined,'急速百家樂')];
     else if(['Q501','Q702'].includes(value)){state.abRoom=value;messages=[baccaratPromptFlex({title:'請選擇幣別',quickReply:currencyQuickReply()})];}
     else if(value==='自由配注'&&state.abRoom==='Q501')messages=[baccaratAnalysisFlex({session:{platform:'歐博',room:'Q501',mode:'自由配注',results:{}},prediction:'觀望',bet:0,roomStats:{banker:18,player:11,tie:2,total:31}})];
     else if(value==='自由配注'&&state.abRoom==='Q702')messages=[baccaratPromptFlex({title:'歐博等待即時桌況',lines:['Q702 尚未收到最新桌況。']})];
-    else if(value==='RB01')messages=[baccaratPromptFlex({title:'請選擇幣別',lines:['台幣 TWD：最低下注 NT$ 50','令吉 MYR：最低下注 RM 10'],quickReply:currencyQuickReply()})];
+    else if(value==='EB01')messages=[baccaratPromptFlex({title:'請選擇幣別',lines:['台幣 TWD：最低下注 NT$ 50','令吉 MYR：最低下注 RM 10'],quickReply:currencyQuickReply()})];
     else if(['台幣 TWD','令吉 MYR'].includes(value)){state.currency=value.includes('MYR')?'MYR':'TWD';messages=[baccaratPromptFlex({title:'請選擇分析模式',lines:[`使用幣別：${value}`],quickReply:modeQuickReply()})];}
     else if(['AI配注','天門'].includes(value)){state.mode=value;state.inputStep='capital';messages=[baccaratPromptFlex({title:'請輸入本金',lines:[`使用幣別：${state.currency}`]})];}
     else if(/^\d+$/.test(value)&&value!=='539'){
       if(state.inputStep==='capital'){state.amount=value;state.inputStep='maxBet';messages=[baccaratPromptFlex({title:'請輸入單注上限',lines:[`使用幣別：${state.currency}`]})];}
-      else messages=[baccaratAnalysisFlex({session:{currency:state.currency,platform:'DG',room:'RB01',mode:state.modeOverride||state.mode,bankroll:Number(state.amount),startBankroll:Number(state.amount),maxBet:Number(value),results:{pass:3,fail:2,tie:1,observe:2}},prediction:state.prediction,bet:state.prediction==='觀望'?0:state.currency==='MYR'?10:50,roomStats:{banker:18,player:11,tie:2,total:31},notice:'本機測試，非即時資料'})];
+      else messages=[baccaratAnalysisFlex({session:{currency:state.currency,platform:'DG',room:'EB01',mode:state.modeOverride||state.mode,bankroll:Number(state.amount),startBankroll:Number(state.amount),maxBet:Number(value),results:{pass:3,fail:2,tie:1,observe:2}},prediction:state.prediction,bet:state.prediction==='觀望'?0:state.currency==='MYR'?10:50,roomStats:{banker:18,player:11,tie:2,total:31},notice:'本機測試，非即時資料'})];
     }
     else if(value==='AI推薦房')messages=[flex('房間數據整理中',['戰神賽特2','房間數據整理中'])];
     else if(value==='取消推薦')messages=[flex('已取消推薦',['戰神賽特2','已取消推薦'])];
@@ -134,8 +134,8 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
           if([390,1440].includes(width))await screenshot(`home-${width}`);
         }
       }
-      await open('/portal/baccarat/dg/analyze');await page.getByRole('button',{name:'RB01',exact:true}).waitFor();await fit(`${width} rooms`);
-      await page.getByLabel('手動輸入房號',{exact:true}).fill('rb01');await page.getByRole('button',{name:'確認房間',exact:true}).click();
+      await open('/portal/baccarat/dg/analyze');await page.getByRole('button',{name:'EB01',exact:true}).waitFor();await page.getByRole('button',{name:'S03',exact:true}).waitFor();await fit(`${width} rooms`);
+      await page.getByLabel('手動輸入房號',{exact:true}).fill('eb01');await page.getByRole('button',{name:'確認房間',exact:true}).click();
       await page.getByRole('heading',{name:'請選擇幣別',exact:true}).waitFor();await fit(`${width} currency selection`);
       if(width===390)await screenshot('currency-390');
       const useMyr=[390,768,1440].includes(width);

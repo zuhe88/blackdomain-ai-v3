@@ -23,16 +23,13 @@ function isTimestampFresh(value, now = Date.now(), maxAgeMs = freshnessMs()) {
 
 function roomFromName(value, tableId = "") {
   const normalized = String(value || "").toUpperCase().replace(/\s+/g, "");
-  // Live MT packets reuse B01/B02/B03 names for the LIVE tables.
-  // Only their stable table IDs distinguish the -L rooms shown in the lobby.
-  const identity = String(tableId).toUpperCase().match(/^BAV(\d{2}A?)(_LIVE)?$/);
-  if (identity) {
-    const room = `B${identity[1]}${identity[2] ? "-L" : ""}`;
-    return MT_ROOMS.includes(room) ? room : null;
-  }
-  const named = normalized.match(/(?:^|[^A-Z0-9])B(\d{2}A?)(-L)?$/);
-  if (named) {
-    const room = `B${named[1]}${named[2] || ""}`;
+  // The LIVE feed duplicates the same game under a different table ID.
+  const id = String(tableId).toUpperCase();
+  if (id.endsWith("_LIVE") || normalized.endsWith("-L")) return null;
+  const identity = id.match(/^BAV(\d{2}A?)$/);
+  const named = normalized.match(/(?:^|[^A-Z0-9])B(\d{2}A?)$/);
+  if (identity || named) {
+    const room = "B" + (identity || named)[1];
     return MT_ROOMS.includes(room) ? room : null;
   }
   const explicit = normalized.match(/\bMT(13A|3A|\d{1,2})\b/);
@@ -340,7 +337,9 @@ function mergeTable(incoming) {
     return false;
   }
 
-  const incomingRoom = roomFromName(incoming.table_name ?? incoming.tableName, tableId);
+  const name = incoming.table_name ?? incoming.tableName;
+  const incomingRoom = roomFromName(name, tableId);
+  if (name && !incomingRoom) return false;
   const current = hadCurrent ? storedCurrent : { tableId, history: [] };
   const previousHistory = current.history || [];
   const room = incomingRoom || current.room || null;

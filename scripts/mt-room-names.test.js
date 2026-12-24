@@ -1,7 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const source = require("../modules/baccarat/mtSource");
-const { MT_ROOMS } = require("../modules/baccarat/constants");
+const { MT_ROOMS, DG_ROOMS } = require("../modules/baccarat/constants");
+const dg = require("../modules/baccarat/dgSource");
+const { multiTableOverview } = require("../modules/baccarat");
 const { normalizeRoom, validateRoom } = require("../modules/baccarat/utils");
 const { baccaratRoomFlex } = require("../ui/flex/baccarat");
 const { baccaratAnalysisFlex } = require("../ui/flex/baccarat");
@@ -11,14 +13,11 @@ const { chromium } = require("playwright-core");
 
 // Observed in the authenticated MT lobby and its tables WebSocket on 2026-11-04.
 const observed = [
-  ["BAV01_LIVE", "B01", "B01-L"],
-  ["BAV02_LIVE", "B02", "B02-L"],
-  ["BAV03_LIVE", "B03", "B03-L"],
   ...["01", "02", "03", "03A", "05", "06", "07", "08", "09", "10"]
     .map(code => [`BAV${code}`, `B${code}`, `B${code}`]),
 ];
 
-test("all 13 observed MT table IDs keep distinct canonical rooms and LINE actions", () => {
+test("MT keeps base tables and excludes the duplicate LIVE feed and -L names", () => {
   source.resetForTest();
   try {
     assert.deepEqual(MT_ROOMS, observed.map(row => row[2]));
@@ -31,19 +30,55 @@ test("all 13 observed MT table IDs keep distinct canonical rooms and LINE action
       assert.equal(source.getTableByRoom(room).tableId, id);
       assert.equal(validateRoom("MT", normalizeRoom("MT", room.toLowerCase())), true);
     });
-    assert.equal(new Set(source.getSnapshot().tables.map(t => t.room)).size, 13);
-    assert.notEqual(source.getTableByRoom("B01").tableId, source.getTableByRoom("B01-L").tableId);
+    for (const code of ["01", "02", "03"]) {
+      const room = "B" + code;
+      const before = source.getTableByRoom(room);
+      assert.equal(source.roomFromName(room, "BAV" + code + "_LIVE"), null);
+      assert.equal(source.ingestTables([{ table_id: "BAV" + code + "_LIVE", table_name: room, trend: { bead_plate2: "010101" } }]), false);
+      assert.equal(source.ingestTables([{ table_id: "dup" + code, table_name: room + "-L", trend: { bead_plate2: "0101" } }]), false);
+      assert.deepEqual(source.getTableByRoom(room), before);
+      assert.equal(source.getTableByRoom(room + "-L"), null);
+    }
+    assert.equal(source.getSnapshot().tables.length, 10);
+    assert.deepEqual(multiTableOverview("MT").map(entry => entry.room), MT_ROOMS);
     assert.equal(source.getTableByRoom("B03A").tableId, "BAV03A");
     const menu = JSON.stringify(baccaratRoomFlex("MT", MT_ROOMS));
     for (const room of MT_ROOMS) assert.ok(menu.includes(`"text":"${room}"`));
     assert.ok(!menu.includes("MT01"));
-    for (const room of ["B04", "B11", "B13A", "B05-L", "MT01"]) {
+    assert.ok(!menu.includes("-L"));
+    for (const room of ["B04", "B11", "B13A", "B01-L", "B02-L", "B03-L", "B05-L", "MT01"]) {
       assert.equal(validateRoom("MT", normalizeRoom("MT", room)), false);
     }
   } finally { source.resetForTest(); }
 });
 
-test("MT live-room analysis keeps its platform and full room name at mobile widths", async () => {
+test("DG accepts observed EB and S rooms while removing obsolete RB rooms", () => {
+  dg.resetForTest();
+  try {
+    assert.equal(DG_ROOMS.some(room => room.startsWith("RB")), false);
+    assert.equal(validateRoom("DG", normalizeRoom("DG", "RB01")), false);
+    assert.equal(validateRoom("DG", normalizeRoom("DG", "S00")), false);
+    assert.equal(normalizeRoom("DG", "eb 1"), "EB01");
+    assert.equal(normalizeRoom("DG", "s5"), "S05");
+    const ingest = (tableId, tableName) => dg.ingestMessage({
+      cmd: 27, table: [{ tableId, tableName, shoeId: 10, roads: ["#1#0#8", "#5#0#7"] }],
+    });
+    assert.equal(ingest(111, "RB01"), false);
+    assert.equal(ingest(112, "自營桌 eb01"), true);
+    assert.equal(ingest(113, "S05廳"), true);
+    assert.equal(ingest(114, "EB-12"), true);
+    assert.equal(ingest(115, "WEB01"), false);
+    assert.equal(ingest(116, "EB013"), false);
+    assert.equal(ingest(117, "輪盤 S08"), false);
+    for (const room of ["EB01", "S05", "EB12"]) {
+      assert.equal(dg.isRoomFresh(room), true);
+      assert.equal(dg.getRoomStats(room).total, 2);
+    }
+    assert.deepEqual(multiTableOverview("DG").map(entry => entry.room), ["EB01", "EB12", "S05"]);
+  } finally { dg.resetForTest(); }
+});
+
+test("DG and MT room selectors show active hall names on mobile and desktop", async () => {
   const app = express();
   app.get("/api/web/me", (_req, res) => res.json({ authenticated: false }));
   app.use(express.static(path.join(__dirname, "../public")));
@@ -56,7 +91,15 @@ test("MT live-room analysis keeps its platform and full room name at mobile widt
     await page.waitForFunction(() => typeof resultCard === "function");
     for (const width of [320, 375, 768]) {
       await page.setViewportSize({ width, height: 1000 });
-      for (const room of ["B01-L", "B02-L", "B03-L", "B03A", "B10"]) {
+      for (const [platform, rooms] of [["DG", ["EB01", "EB12", "S01", "S07"]], ["MT", MT_ROOMS]]) {
+        const selection = baccaratRoomFlex(platform, rooms);
+        await page.evaluate(card => { document.querySelector("#view").innerHTML = resultCard(card); }, selection);
+        const buttons = await page.locator(".room-button-grid [data-command]").allTextContents();
+        assert.deepEqual(buttons, rooms);
+        assert.equal(await page.evaluate(() => baccaratRoomFormat("DG").pattern.test("RB01")), false);
+        assert.equal(await page.evaluate(() => baccaratRoomFormat("MT").pattern.test("B01-L")), false);
+      }
+      for (const room of ["B01", "B02", "B03", "B03A", "B10"]) {
         const card = baccaratAnalysisFlex({
           session: { platform: "MT", room, currency: "TWD", mode: "自由配注", results: {} },
           prediction: "觀望", roomStats: { banker: 1, player: 1, tie: 0, total: 2 },

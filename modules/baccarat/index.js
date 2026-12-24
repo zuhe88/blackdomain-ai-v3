@@ -69,7 +69,8 @@ function multiTableOverview(platform) {
   const configured = platform === "歐博"
     ? Object.values(AB_BACCARAT_VARIANTS).flat()
     : rooms.get(platform) || [];
-  return [...new Set([...configured, ...observed.keys()])]
+  const visible = platform === "DG" && observed.size ? [...observed.keys()] : [...configured, ...observed.keys()];
+  return [...new Set(visible)]
     .filter(room => platform !== "歐博" || /^[BQ]/.test(room))
     .map(room => {
       const table = observed.get(room);
@@ -104,7 +105,7 @@ function roomsForPlatform(platform) {
   const configured = rooms.get(platform);
   const source = sources.get(platform);
   const observed = new Set(source.getSnapshot().tables.map((table) => table.room));
-  if (platform === "T9") return [...observed].filter(room => source.isRoomFresh(room));
+  if (platform === "T9" || (platform === "DG" && observed.size)) return [...observed].filter(room => source.isRoomFresh(room));
   if (!observed.size) return configured;
   return configured.filter((room) => observed.has(room) && source.isRoomFresh(room));
 }
@@ -113,6 +114,7 @@ function roomIsObservedWhenSourceOnline(platform, room) {
   const source = sources.get(platform);
   const observed = new Set(source.getSnapshot().tables.map((table) => table.room));
   if (platform === "T9") return observed.has(room);
+  if (platform === "DG" && !observed.size) return DG_ROOMS.includes(room);
   return !observed.size || observed.has(room);
 }
 
@@ -957,10 +959,10 @@ async function handleBaccaratMessage(event) {
 }
 
 function isBaccaratCommand(value) {
+  if (validateRoom("DG", normalizeRoom("DG", value))) return true;
   return [
     ...COMMANDS,
     ...PLATFORMS,
-    ...DG_ROOMS,
     ...MT_ROOMS,
     ...AB_ROOMS,
     ...abMenuCommands,

@@ -5,13 +5,13 @@ function normalizeRoom(platform, room) {
   const value = String(room).trim().toUpperCase().replace(/\s+/g, "");
 
   if (platform === "DG") {
-    if (/^RB\d+$/.test(value)) return `RB${String(parseInt(value.replace("RB", ""), 10)).padStart(2, "0")}`;
-    if (/^S\d+$/.test(value)) return `S${String(parseInt(value.replace("S", ""), 10)).padStart(2, "0")}`;
+    const match = value.match(/^(EB|S)-?(\d{1,2})$/);
+    if (match) return match[1] + match[2].padStart(2, "0");
     return value;
   }
 
   if (platform === "MT") {
-    const match = value.match(/^B?(\d{1,2})(A|-L)?$/);
+    const match = value.match(/^B?(\d{1,2})(A)?$/);
     if (match) return `B${match[1].padStart(2, "0")}${match[2] || ""}`;
   }
 
@@ -19,7 +19,7 @@ function normalizeRoom(platform, room) {
 }
 
 function validateRoom(platform, room) {
-  if (platform === "DG") return DG_ROOMS.includes(room);
+  if (platform === "DG") return DG_ROOMS.includes(room) || /^EB(?!00)\d{2}$/.test(room);
   if (platform === "MT") return MT_ROOMS.includes(room);
   if (platform === "歐博") return AB_ROOMS.includes(room);
   if (platform === "T9") return /^[1-9]\d{0,7}$/.test(room);
