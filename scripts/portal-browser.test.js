@@ -30,8 +30,11 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
   app.get('/api/web/baccarat/multi',(req,res)=>{
     assert.ok(['dg','mt','ab','t9'].includes(req.query.platform));
     res.json({tables:[
-      {room:'TEST01',status:'live',round:3,road:['莊','閒','和'],counts:{莊:1,閒:1,和:1},prediction:'莊',nextRound:4,correct:2,incorrect:0},
-      {room:'TEST02',status:'stale',road:[],prediction:null,correct:null,incorrect:null},
+      {room:'TEST01',status:'live',round:3,road:['莊','閒','和'],counts:{莊:1,閒:1,和:1},prediction:'莊',nextRound:4,correct:2,incorrect:0,totalCorrect:20,totalIncorrect:1},
+      {room:"TEST02",status:"stale",road:[],prediction:null,correct:8,incorrect:0,totalCorrect:32,totalIncorrect:1},
+      {room:"TEST03",status:"live",road:[],prediction:"閒",nextRound:12,correct:5,incorrect:0,totalCorrect:5,totalIncorrect:6},
+      {room:"TEST04",status:"live",road:[],prediction:"莊",nextRound:10,correct:5,incorrect:0,totalCorrect:6,totalIncorrect:3},
+      {room:"TEST05",status:"live",road:[],prediction:"觀望",correct:9,incorrect:0,totalCorrect:10,totalIncorrect:0},
     ]});
   });
   app.get('/api/connections',(_req,res)=>res.json({providers:[{id:'dg',state:'healthy'},{id:'mt',state:'offline'},{id:'ab',state:'stale'},{id:'t9',state:'healthy'}]}));
@@ -88,9 +91,11 @@ test("portal at six widths: routes, truthful empty states, navigation, inputs, e
       const dg = page.locator('.baccarat-platform-options').filter({has:page.getByRole('heading',{name:'DG',exact:true})});
       await dg.getByRole('button',{name:'多桌'}).click();
       await page.getByText('連對 2 關',{exact:true}).waitFor();
-      assert.equal(await page.locator('.multi-table-card').count(),2);
-      assert.match(await page.locator('.multi-table-card').first().innerText(),/第 4 局預測\s+莊/);
-      assert.match(await page.locator('.multi-table-card').last().innerText(),/資料延遲/);
+      assert.equal(await page.locator(".multi-table-card").count(),5);
+      assert.deepEqual(await page.locator(".multi-table-card.is-recommended").evaluateAll(cards=>cards.map(card=>card.dataset.room)),["TEST03","TEST04"]);
+      assert.equal(await page.locator(".multi-table-card").first().getAttribute("data-room"),"TEST03");
+      assert.match(await page.locator('.multi-table-card[data-room=TEST01]').innerText(),/第 4 局預測\s+莊/);
+      assert.match(await page.locator('.multi-table-card[data-room=TEST02]').innerText(),/資料延遲/);
       await fit('multi-table '+width);
     }
     await open('/portal/baccarat');

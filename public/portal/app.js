@@ -191,6 +191,11 @@ function multiTableCard(table, recommended) {
   </article>`;
 }
 
+function currentWinningStreak(table) {
+  if (table.status !== "live" || !["莊", "閒"].includes(table.prediction)) return 0;
+  return Number.isInteger(table.correct) && table.correct > 0 ? table.correct : 0;
+}
+
 function renderMultiTable(itemId) {
   const item = itemFor("baccarat", itemId);
   if (!item || item.disabled) return navigate("/portal/baccarat", {replace:true});
@@ -241,13 +246,11 @@ function renderMultiTable(itemId) {
         const offsets = new Map([...grid.children].map(card => [card.dataset.room,
           [...card.querySelectorAll(scrollers)].map(road => road.scrollLeft),
         ]));
-        const netCorrect = table => Number.isInteger(table.totalCorrect) && Number.isInteger(table.totalIncorrect)
-          ? table.totalCorrect - table.totalIncorrect : 0;
-        const highestNet = Math.max(0, ...data.tables.map(netCorrect));
-        const isRecommended = table => highestNet > 0 && netCorrect(table) === highestNet;
         const orderedTables = [...data.tables].sort((left, right) =>
-          Number(isRecommended(right)) - Number(isRecommended(left))
+          currentWinningStreak(right) - currentWinningStreak(left)
         );
+        const longest = orderedTables.length ? currentWinningStreak(orderedTables[0]) : 0;
+        const isRecommended = table => longest >= 2 && currentWinningStreak(table) === longest;
         grid.innerHTML = orderedTables.map(table => multiTableCard(table, isRecommended(table))).join("");
         for (const card of grid.children) {
           card.querySelectorAll(scrollers).forEach((road, index) => {
@@ -257,7 +260,7 @@ function renderMultiTable(itemId) {
         lastResponse = serialized;
       }
       updateCountdowns();
-      status.textContent = data.tables.length ? "" : "目前沒有桌況";
+      status.textContent = data.tables.length ? "依目前連對排序，連對至少 2 關且排名第一的即時房間會標示推薦。" : "目前沒有桌況";
     } catch (error) {
       if (screen.isConnected) {
         grid.replaceChildren();
